@@ -63,7 +63,7 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo clippy --all-targets -- -D warnings
-          cargo test --locked --test stage1_catalog_config_and_security_tests --test stage2_apt_and_pacman_backend_tests --test stage3_flatpak_backend_tests --test stage4_hybrid_merger_and_search_tests --test stage5_operation_manager_and_queue_tests --test stage6_security_and_benchmark_tests
+          cargo test --locked --test stage1_catalog_config_and_security_tests --test stage2_apt_and_pacman_backend_tests --test stage3_flatpak_backend_tests --test stage4_hybrid_merger_and_search_tests --test stage5_operation_manager_and_queue_tests --test stage6_security_and_benchmark_tests --test stage8_review_regressions_tests
           dbus-run-session -- xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo test --locked --test stage6_gtk_ui_lifecycle_tests
 
       - name: Build & verify release assets (.deb, .tar.gz, install.sh, SHA256SUMS)
