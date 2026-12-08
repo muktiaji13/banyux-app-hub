@@ -1,0 +1,15 @@
+Source: banyux-app-hub
+Section: admin
+Priority: optional
+Maintainer: Mukutist <banyux-dev@mukutist.my.id>
+Standards-Version: 4.6.2
+Homepage: https://mukutist.my.id
+
+Package: banyux-app-hub
+Architecture: amd64
+Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5), pkexec | policykit-1, apt, librsvg2-common
+Recommends: flatpak, curl, desktop-file-utils
+Description: Lightweight native GTK4 + libadwaita application store for BANYUX OS
+ BANYUX App Hub unites a verified local curated application catalog with
+ live APT and Flatpak package management, zero background daemons, transparent
+ source selection, and stateless PolicyKit privilege separation.

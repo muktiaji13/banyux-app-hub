@@ -1,0 +1,25 @@
+# Maintainer: Mukutist <banyux-dev@mukutist.my.id>
+pkgname=banyux-app-hub
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight native GTK4 + libadwaita Linux application store for BANYUX OS and Arch Linux"
+arch=('x86_64' 'aarch64')
+url="https://mukutist.my.id"
+license=('GPL-3.0-or-later')
+depends=('gtk4' 'libadwaita' 'polkit' 'glibc' 'gcc-libs')
+optdepends=('flatpak: Flatpak desktop application installation and Flathub support')
+makedepends=('cargo' 'pkgconf')
+source=()
+sha256sums=()
+
+build() {
+  cd "${startdir}/../.."
+  export CARGO_BUILD_JOBS=1
+  cargo build --release --locked --no-default-features --bin banyux-apphub-helper
+  cargo build --release --locked --bin banyux-app-hub
+}
+
+package() {
+  cd "${startdir}/../.."
+  bash scripts/install.sh --prefix "${pkgdir}/usr"
+}

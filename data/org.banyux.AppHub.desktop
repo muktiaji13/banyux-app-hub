@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BANYUX App Hub
+GenericName=Application Store
+Comment=Browse, search, install, and update Linux applications
+Exec=banyux-app-hub
+TryExec=banyux-app-hub
+Icon=org.banyux.AppHub
+Terminal=false
+Categories=System;PackageManager;GTK;
+Keywords=banyux;store;apps;software;packages;apt;flatpak;pacman;install;update;
+StartupNotify=true
+StartupWMClass=org.banyux.AppHub

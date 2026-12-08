@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]*'
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-verify:
+    name: Verify, Test & Package (Ubuntu 24.04 amd64)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Git tag matches Cargo.toml version
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          CARGO_VER="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
+          if [[ "${TAG_NAME}" != "v${CARGO_VER}" && "${TAG_NAME}" != "v${CARGO_VER}-"* ]]; then
+            echo "Error: Tag ${TAG_NAME} != v${CARGO_VER}" >&2
+            exit 1
+          fi
+          echo "APP_VERSION=${CARGO_VER}" >> "${GITHUB_ENV}"
+
+      - name: Install Ubuntu 24.04 GTK4, libadwaita 1.5, Flatpak & Xvfb dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            librsvg2-common \
+            flatpak \
+            policykit-1 \
+            desktop-file-utils \
+            dpkg-dev \
+            xvfb \
+            xauth \
+            dbus-daemon \
+            dbus-x11
+
+      - name: Install stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default stable
+          rustup component add --toolchain stable rustfmt clippy
+
+      - name: Format, Clippy & unit/integration tests
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          GTK_A11Y: none
+          NO_AT_BRIDGE: "1"
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --locked --test stage1_catalog_config_and_security_tests --test stage2_apt_and_pacman_backend_tests --test stage3_flatpak_backend_tests --test stage4_hybrid_merger_and_search_tests --test stage5_operation_manager_and_queue_tests --test stage6_security_and_benchmark_tests
+          dbus-run-session -- xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo test --locked --test stage6_gtk_ui_lifecycle_tests
+
+      - name: Build & verify release assets (.deb, .tar.gz, install.sh, SHA256SUMS)
+        run: |
+          bash scripts/build-release-assets.sh --out-dir target/release-assets --build
+          DEB_FILE="target/release-assets/banyux-app-hub_${APP_VERSION}_amd64.deb"
+          (cd target/release-assets && sha256sum -c SHA256SUMS)
+          sudo apt-get install -y "./${DEB_FILE}"
+          dpkg --verify banyux-app-hub
+          /usr/bin/banyux-app-hub --version
+          /usr/bin/banyux-app-hub --status-json
+          sudo apt-get remove -y banyux-app-hub
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: banyux-app-hub-assets-amd64
+          path: |
+            target/release-assets/banyux-app-hub_${{ env.APP_VERSION }}_amd64.deb
+            target/release-assets/banyux-app-hub-linux-amd64.tar.gz
+            target/release-assets/install.sh
+            target/release-assets/INSTALL.md
+            target/release-assets/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-and-verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: banyux-app-hub-assets-amd64
+          path: dist-assets
+      - name: Verify SHA256SUMS & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x dist-assets/install.sh
+          (cd dist-assets && sha256sum -c SHA256SUMS)
+          TAG_NAME="${GITHUB_REF_NAME}"
+          gh release create "${TAG_NAME}" dist-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "BANYUX App Hub ${TAG_NAME}" \
+            --generate-notes
