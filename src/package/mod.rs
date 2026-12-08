@@ -4,5 +4,7 @@
 pub mod apt;
 pub mod backend;
 pub mod flatpak;
+pub mod manager;
 pub mod model;
+pub mod operation;
 pub mod pacman;
