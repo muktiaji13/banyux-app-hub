@@ -1,0 +1,181 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* BANYUX App Hub (org.banyux.AppHub) — Stitch Native GTK4 + libadwaita Stylesheet */
+
+window.banyux-apphub-window {
+    background-color: #111827;
+    color: #F9FAFB;
+    font-size: 14px;
+}
+
+window.banyux-apphub-window.light-theme {
+    background-color: #F8FAFC;
+    color: #0F172A;
+}
+
+.banyux-sidebar {
+    background-color: #0B1220;
+    color: #F9FAFB;
+    border-right: 1px solid #1E293B;
+    padding: 14px 12px;
+}
+
+window.light-theme .banyux-sidebar {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    border-right: 1px solid #CBD5E1;
+}
+
+.banyux-canvas {
+    background-color: #111827;
+    color: #F9FAFB;
+}
+
+window.light-theme .banyux-canvas {
+    background-color: #F8FAFC;
+    color: #0F172A;
+}
+
+.banyux-brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #F9FAFB;
+}
+
+window.light-theme .banyux-brand-title {
+    color: #0F172A;
+}
+
+.banyux-brand-sub {
+    font-size: 11px;
+    color: #38BDF8;
+    font-weight: 600;
+}
+
+window.light-theme .banyux-brand-sub {
+    color: #0284C7;
+}
+
+.banyux-nav-btn {
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: transparent;
+    color: #CBD5E1;
+    border: none;
+    font-weight: 500;
+}
+
+window.light-theme .banyux-nav-btn {
+    color: #334155;
+}
+
+.banyux-nav-btn:hover {
+    background-color: #1E293B;
+    color: #F9FAFB;
+}
+
+window.light-theme .banyux-nav-btn:hover {
+    background-color: #E2E8F0;
+    color: #0F172A;
+}
+
+.banyux-nav-btn.active-nav {
+    background-color: #1E293B;
+    color: #38BDF8;
+    border-left: 3px solid #38BDF8;
+    font-weight: 700;
+}
+
+window.light-theme .banyux-nav-btn.active-nav {
+    background-color: #E0F2FE;
+    color: #0369A1;
+    border-left: 3px solid #0284C7;
+}
+
+.banyux-card {
+    background-color: #1E293B;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+window.light-theme .banyux-card {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+}
+
+.banyux-section-title {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.banyux-muted {
+    color: #94A3B8;
+    font-size: 12px;
+}
+
+window.light-theme .banyux-muted {
+    color: #64748B;
+}
+
+.banyux-badge {
+    background-color: #0F172A;
+    color: #38BDF8;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+window.light-theme .banyux-badge {
+    background-color: #F0F9FF;
+    color: #0369A1;
+    border: 1px solid #BAE6FD;
+}
+
+.banyux-badge-verified {
+    background-color: #064E3B;
+    color: #6EE7B7;
+    border: 1px solid #047857;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.banyux-badge-warn {
+    background-color: #78350F;
+    color: #FCD34D;
+    border: 1px solid #B45309;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.banyux-primary-btn {
+    background-color: #2563EB;
+    color: #FFFFFF;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-weight: 600;
+}
+
+.banyux-primary-btn:hover {
+    background-color: #1D4ED8;
+}
+
+.banyux-danger-btn {
+    background-color: #991B1B;
+    color: #FEE2E2;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-weight: 600;
+}
+
+.banyux-update-banner {
+    background-color: #0C4A6E;
+    border: 1px solid #0284C7;
+    border-radius: 10px;
+    padding: 10px 14px;
+}

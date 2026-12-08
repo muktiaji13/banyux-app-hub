@@ -22,6 +22,10 @@ required-features = ["gui"]
 name = "banyux-apphub-helper"
 path = "src/bin/banyux-apphub-helper.rs"
 
+[[test]]
+name = "stage6_gtk_ui_lifecycle_tests"
+harness = false
+
 [features]
 default = ["gui"]
 gui = ["dep:gtk4", "dep:libadwaita"]
