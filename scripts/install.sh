@@ -55,4 +55,14 @@ for sz in 16 24 32 48 64 128 256 512; do
     fi
 done
 
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "${PREFIX}/share/applications" >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "${PREFIX}/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+
 echo "[BANYUX App Hub] Installed cleanly under ${PREFIX}."
+if [[ "${PREFIX}" != "/usr" && "${PREFIX}" != *"/pkg/usr" ]]; then
+    echo "[Note] Installed in user/custom prefix (${PREFIX}). Browse/Search and user-scope Flatpak work immediately; run 'sudo bash scripts/install.sh' to register /usr/libexec/banyux-apphub-helper with PolicyKit for system APT/Pacman installs."
+fi
