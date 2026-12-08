@@ -3,5 +3,6 @@
 
 pub mod apt;
 pub mod backend;
+pub mod flatpak;
 pub mod model;
 pub mod pacman;
