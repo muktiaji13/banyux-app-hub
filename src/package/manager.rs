@@ -59,6 +59,7 @@ pub struct OperationManager {
     backends: Arc<HashMap<BackendKind, Arc<dyn PackageBackend>>>,
     worker_tx: Sender<WorkerSignal>,
     event_tx: Sender<OperationEvent>,
+    worker_handle: Arc<Mutex<Option<thread::JoinHandle<()>>>>,
 }
 
 impl OperationManager {
@@ -80,7 +81,7 @@ impl OperationManager {
         let backends_worker = backends.clone();
         let event_worker = event_tx.clone();
 
-        thread::spawn(move || {
+        let join_handle = thread::spawn(move || {
             while let Ok(sig) = worker_rx.recv() {
                 match sig {
                     WorkerSignal::Shutdown => break,
@@ -133,10 +134,14 @@ impl OperationManager {
                             continue;
                         };
 
+                        let cancel_for_progress = cancel_tok.clone();
                         let res = backend.execute_mutation(
                             mutation,
                             &cancel_tok,
                             &mut |upd: ProgressUpdate| {
+                                if !upd.can_cancel {
+                                    cancel_for_progress.disallow_cancel();
+                                }
                                 let updated_snap =
                                     {
                                         let mut guard =
@@ -227,6 +232,7 @@ impl OperationManager {
                 backends,
                 worker_tx,
                 event_tx,
+                worker_handle: Arc::new(Mutex::new(Some(join_handle))),
             },
             event_rx,
         )
@@ -294,7 +300,7 @@ impl OperationManager {
                 return Err(AppHubError::CancellationUnsafe);
             }
 
-            guard.ops[pos].cancel_token.request_cancel();
+            guard.ops[pos].cancel_token.try_request_cancel()?;
             if guard.ops[pos].snapshot.status == OperationStatus::Pending {
                 guard.ops[pos].snapshot.status = OperationStatus::Cancelled;
                 guard.ops[pos].snapshot.can_cancel = false;
@@ -314,6 +320,29 @@ impl OperationManager {
         Ok(())
     }
 
+    pub fn has_non_cancellable_active(&self) -> bool {
+        let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .ops
+            .iter()
+            .any(|o| !o.snapshot.status.is_terminal() && !o.snapshot.can_cancel)
+    }
+
+    pub fn cancel_all_cancellable(&self) {
+        let ids: Vec<OperationId> = {
+            let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            guard
+                .ops
+                .iter()
+                .filter(|o| !o.snapshot.status.is_terminal() && o.snapshot.can_cancel)
+                .map(|o| o.snapshot.id)
+                .collect()
+        };
+        for id in ids {
+            let _ = self.cancel(id);
+        }
+    }
+
     pub fn snapshots(&self) -> Vec<OperationSnapshot> {
         let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
         guard.ops.iter().map(|o| o.snapshot.clone()).collect()
@@ -321,5 +350,15 @@ impl OperationManager {
 
     pub fn shutdown(&self) {
         let _ = self.worker_tx.send(WorkerSignal::Shutdown);
+        let handle = self
+            .worker_handle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(h) = handle {
+            if h.thread().id() != thread::current().id() {
+                let _ = h.join();
+            }
+        }
     }
 }

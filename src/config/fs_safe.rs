@@ -228,3 +228,73 @@ pub fn write_atomic_nofollow(
     }
     Ok(())
 }
+
+pub fn remove_regular_nofollow(dir: &Path, filename: &str) -> Result<(), AppHubError> {
+    if filename.is_empty() || filename.contains('/') || filename == "." || filename == ".." {
+        return Err(AppHubError::UnsafePath(format!(
+            "invalid cache filename '{filename}'"
+        )));
+    }
+    if !check_not_symlink(dir)? {
+        return Ok(());
+    }
+    let c_dir = path_to_cstring(dir)?;
+    // SAFETY: `c_dir` is NUL-terminated; `O_DIRECTORY | O_NOFOLLOW` prevents directory symlink traversal.
+    let raw_dir_fd = unsafe {
+        libc::open(
+            c_dir.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if raw_dir_fd < 0 {
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ELOOP) {
+            return Err(AppHubError::UnsafePath(format!(
+                "symlink directory rejected: '{}'",
+                dir.display()
+            )));
+        }
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        return Err(AppHubError::Io(err.to_string()));
+    }
+    let dir_fd = FdGuard(raw_dir_fd);
+    let c_name = CString::new(filename.as_bytes())
+        .map_err(|_| AppHubError::UnsafePath("invalid filename NUL".to_string()))?;
+
+    let mut st_buf = std::mem::MaybeUninit::<libc::stat>::zeroed();
+    // SAFETY: `fstatat` with `AT_SYMLINK_NOFOLLOW` inspects the entry inside `dir_fd` without following symlinks.
+    let st_rc = unsafe {
+        libc::fstatat(
+            dir_fd.0,
+            c_name.as_ptr(),
+            st_buf.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
+    if st_rc < 0 {
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        return Err(AppHubError::Io(err.to_string()));
+    }
+    // SAFETY: `st_rc == 0` guarantees `st_buf` is initialized.
+    let st = unsafe { st_buf.assume_init() };
+    if (st.st_mode & libc::S_IFMT) == libc::S_IFDIR {
+        return Err(AppHubError::UnsafePath(format!(
+            "refusing to unlink directory entry '{filename}'"
+        )));
+    }
+
+    // SAFETY: unlinking non-directory entry inside `dir_fd`.
+    let rc = unsafe { libc::unlinkat(dir_fd.0, c_name.as_ptr(), 0) };
+    if rc < 0 {
+        let err = std::io::Error::last_os_error();
+        if err.kind() != std::io::ErrorKind::NotFound {
+            return Err(AppHubError::Io(err.to_string()));
+        }
+    }
+    Ok(())
+}

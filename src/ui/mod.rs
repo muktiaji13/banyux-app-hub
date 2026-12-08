@@ -19,10 +19,14 @@ use crate::config::settings::{AppSettings, SettingsStore, ThemeMode};
 use crate::error::AppHubError;
 use crate::package::backend::PackageBackend;
 use crate::package::manager::OperationManager;
-use crate::package::model::{BackendKind, BackendMutation, OriginNote, PackageUpdate};
+use crate::package::model::{
+    BackendIndex, BackendKind, BackendMutation, BackendStatus, InstallState, OriginNote,
+    PackageUpdate,
+};
 use crate::package::operation::{OperationEvent, OperationId};
 use crate::search::engine::SearchEngine;
 use crate::search::merger::{merge_catalog_and_backends, AppSourceOption, UnifiedAppEntry};
+use crate::security::validation::validate_https_url;
 use crate::ui::app_details::AppDetailsView;
 use crate::ui::categories::CategoriesView;
 use crate::ui::home::HomeView;
@@ -40,8 +44,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 static IDLE_RECURRING_TIMER_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -49,6 +54,83 @@ const STYLE_CSS: &str = include_str!("../../resources/style.css");
 
 pub fn current_idle_timer_count() -> usize {
     IDLE_RECURRING_TIMER_COUNT.load(Ordering::SeqCst)
+}
+
+pub fn plan_update_all_mutations(
+    backends: &[Arc<dyn PackageBackend>],
+    updates: &[PackageUpdate],
+) -> Vec<(String, BackendKind, BackendMutation)> {
+    let mut out = Vec::new();
+    for b in backends {
+        if !b.is_available() {
+            continue;
+        }
+        match b.kind() {
+            BackendKind::Flatpak => {
+                let has_system = updates
+                    .iter()
+                    .any(|u| u.backend == BackendKind::Flatpak && !u.user_scope);
+                let has_user = updates
+                    .iter()
+                    .any(|u| u.backend == BackendKind::Flatpak && u.user_scope);
+                if has_system {
+                    out.push((
+                        "Update System Flatpaks".to_string(),
+                        BackendKind::Flatpak,
+                        BackendMutation::UpdateAll { user_scope: false },
+                    ));
+                }
+                if has_user {
+                    out.push((
+                        "Update User Flatpaks".to_string(),
+                        BackendKind::Flatpak,
+                        BackendMutation::UpdateAll { user_scope: true },
+                    ));
+                }
+            }
+            other => {
+                if updates.iter().any(|u| u.backend == other) {
+                    out.push((
+                        format!("Update All ({})", other.display_label()),
+                        other,
+                        BackendMutation::UpdateAll { user_scope: false },
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn extract_index_updates(indices: &[BackendIndex]) -> Vec<PackageUpdate> {
+    let mut out = Vec::new();
+    for idx in indices {
+        for p in &idx.packages {
+            if let InstallState::UpdateAvailable {
+                installed,
+                available,
+            } = &p.install_state
+            {
+                out.push(PackageUpdate {
+                    backend: p.backend,
+                    package_id: p.package_id.clone(),
+                    display_name: p.display_name.clone(),
+                    installed_version: installed.clone(),
+                    available_version: available.clone(),
+                    repository: p.repository.clone(),
+                    user_scope: p.user_scope,
+                });
+            }
+        }
+    }
+    out
+}
+
+struct AsyncIndexPayload {
+    generation: u64,
+    engine: SearchEngine,
+    index_updates: Vec<PackageUpdate>,
+    statuses: Vec<BackendStatus>,
 }
 
 pub type RcShell = Rc<AppHubController>;
@@ -62,12 +144,15 @@ pub struct AppHubController {
     nav_buttons: HashMap<AppPage, gtk4::Button>,
     previous_page: Cell<AppPage>,
     backends: Vec<Arc<dyn PackageBackend>>,
+    backend_statuses: RefCell<Vec<BackendStatus>>,
     settings_store: SettingsStore,
     settings: RefCell<AppSettings>,
     had_corrupt_settings: Cell<bool>,
     cache_dir: PathBuf,
     engine: RefCell<SearchEngine>,
     updates_cache: RefCell<Vec<PackageUpdate>>,
+    reload_generation: Cell<u64>,
+    pending_remote_update_check: Cell<bool>,
     op_manager: OperationManager,
     op_rx: RefCell<Receiver<OperationEvent>>,
     pump_active: Cell<bool>,
@@ -121,35 +206,43 @@ impl AppHubShell {
     ) -> Result<RcShell, AppHubError> {
         install_stylesheet();
 
-        let settings_report =
-            settings_store
-                .load()
-                .unwrap_or(crate::config::settings::SettingsLoadReport {
-                    settings: AppSettings::default(),
-                    warnings: vec!["Using safe default settings.".to_string()],
-                    had_corrupt_existing: false,
-                });
+        let settings_report = match settings_store.load() {
+            Ok(rep) => rep,
+            Err(e) => crate::config::settings::SettingsLoadReport {
+                settings: AppSettings::default(),
+                warnings: vec![format!("Settings warning ({e}); using safe defaults.")],
+                had_corrupt_existing: false,
+            },
+        };
         let initial_settings = settings_report.settings;
 
+        // Map window immediately from local/bundled catalog without blocking on backend DBs or network.
         let catalog_res = load_effective_catalog(&cache_dir)?;
-        let mut indices = Vec::new();
-        let mut updates = Vec::new();
-        for b in &backends {
-            if b.is_available() {
-                if let Ok(idx) = b.load_index() {
-                    indices.push(idx);
-                }
-                if let Ok(upds) = b.list_updates() {
-                    updates.extend(upds);
-                }
-            }
-        }
-        let merged = merge_catalog_and_backends(
+        let initial_merged = merge_catalog_and_backends(
             &catalog_res.document,
-            &indices,
+            &[],
             initial_settings.source_preference,
         );
-        let engine = SearchEngine::new(merged);
+        let engine = SearchEngine::new(initial_merged);
+        let initial_statuses: Vec<BackendStatus> = backends
+            .iter()
+            .map(|b| {
+                let avail = b.is_available();
+                BackendStatus {
+                    backend: b.kind(),
+                    available: avail,
+                    configured_sources: Vec::new(),
+                    requires_setup_note: if avail {
+                        None
+                    } else {
+                        Some(format!(
+                            "{} is not active on this host.",
+                            b.kind().display_label()
+                        ))
+                    },
+                }
+            })
+            .collect();
         let (op_manager, op_rx) = OperationManager::spawn(backends.clone());
 
         let window = adw::ApplicationWindow::builder()
@@ -162,6 +255,23 @@ impl AppHubShell {
         apply_theme_mode(&window, initial_settings.theme);
 
         let weak_slot: Rc<RefCell<Weak<AppHubController>>> = Rc::new(RefCell::new(Weak::new()));
+
+        {
+            let ws_close = weak_slot.clone();
+            window.connect_close_request(move |_| {
+                if let Some(ctrl) = ws_close.borrow().upgrade() {
+                    if ctrl.op_manager.has_non_cancellable_active() {
+                        ctrl.show_toast(
+                            "Wait for the active package database commit to finish before closing.",
+                        );
+                        return glib::Propagation::Stop;
+                    }
+                    ctrl.op_manager.cancel_all_cancellable();
+                    ctrl.op_manager.shutdown();
+                }
+                glib::Propagation::Proceed
+            });
+        }
 
         let on_quick_search = {
             let ws = weak_slot.clone();
@@ -189,7 +299,7 @@ impl AppHubShell {
                 }
             })
         };
-        let home_view = HomeView::new(on_quick_search, on_pick_cat.clone(), on_open_updates);
+        let home_view = HomeView::new(on_quick_search, on_pick_cat, on_open_updates);
 
         let search_view = {
             let ws = weak_slot.clone();
@@ -383,12 +493,15 @@ impl AppHubShell {
             nav_buttons,
             previous_page: Cell::new(AppPage::Home),
             backends,
+            backend_statuses: RefCell::new(initial_statuses),
             settings_store,
             settings: RefCell::new(initial_settings),
             had_corrupt_settings: Cell::new(settings_report.had_corrupt_existing),
             cache_dir,
             engine: RefCell::new(engine),
-            updates_cache: RefCell::new(updates),
+            updates_cache: RefCell::new(Vec::new()),
+            reload_generation: Cell::new(0),
+            pending_remote_update_check: Cell::new(false),
             op_manager,
             op_rx: RefCell::new(op_rx),
             pump_active: Cell::new(false),
@@ -413,6 +526,7 @@ impl AppHubShell {
 
         ctrl.refresh_all_views();
         ctrl.navigate_to(initial_page);
+        ctrl.spawn_async_index_reload();
         Ok(ctrl)
     }
 }
@@ -560,27 +674,108 @@ impl AppHubController {
         );
     }
 
-    fn reload_backend_data(self: &Rc<Self>) {
-        let Ok(catalog_res) = load_effective_catalog(&self.cache_dir) else {
-            return;
-        };
-        let mut indices = Vec::new();
-        let mut updates = Vec::new();
-        for b in &self.backends {
-            if b.is_available() {
-                if let Ok(idx) = b.load_index() {
-                    indices.push(idx);
+    fn spawn_async_index_reload(self: &Rc<Self>) {
+        let generation = self.reload_generation.get().wrapping_add(1);
+        self.reload_generation.set(generation);
+        let backends = self.backends.clone();
+        let cache_dir = self.cache_dir.clone();
+        let pref = self.settings.borrow().source_preference;
+
+        let (tx, rx) = mpsc::channel::<AsyncIndexPayload>();
+        thread::spawn(move || {
+            let Ok(catalog_res) = load_effective_catalog(&cache_dir) else {
+                return;
+            };
+            let mut indices = Vec::new();
+            let mut statuses = Vec::new();
+            for b in &backends {
+                if b.is_available() {
+                    if let Ok(idx) = b.load_index() {
+                        indices.push(idx);
+                    }
                 }
-                if let Ok(upds) = b.list_updates() {
-                    updates.extend(upds);
+                statuses.push(b.status_summary());
+            }
+            let index_updates = extract_index_updates(&indices);
+            let merged = merge_catalog_and_backends(&catalog_res.document, &indices, pref);
+            let engine = SearchEngine::new(merged);
+            let _ = tx.send(AsyncIndexPayload {
+                generation,
+                engine,
+                index_updates,
+                statuses,
+            });
+        });
+
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(10), move || {
+            let Some(ctrl) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            match rx.try_recv() {
+                Ok(payload) => {
+                    if payload.generation == ctrl.reload_generation.get() {
+                        *ctrl.engine.borrow_mut() = payload.engine;
+                        *ctrl.backend_statuses.borrow_mut() = payload.statuses;
+                        // Preserve any explicitly checked Flatpak remote updates while replacing
+                        // offline APT/Pacman index updates with fresh local database truth.
+                        let mut merged_updates: Vec<PackageUpdate> = ctrl
+                            .updates_cache
+                            .borrow()
+                            .iter()
+                            .filter(|u| u.backend == BackendKind::Flatpak)
+                            .cloned()
+                            .collect();
+                        merged_updates.extend(payload.index_updates);
+                        *ctrl.updates_cache.borrow_mut() = merged_updates;
+                        ctrl.refresh_all_views();
+                    }
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            }
+        });
+    }
+
+    fn spawn_async_remote_update_check(self: &Rc<Self>) {
+        let backends = self.backends.clone();
+        let (tx, rx) = mpsc::channel::<Vec<PackageUpdate>>();
+        thread::spawn(move || {
+            let mut updates = Vec::new();
+            for b in &backends {
+                if b.is_available() {
+                    if let Ok(upds) = b.list_updates() {
+                        updates.extend(upds);
+                    }
                 }
             }
-        }
-        let pref = self.settings.borrow().source_preference;
-        let merged = merge_catalog_and_backends(&catalog_res.document, &indices, pref);
-        *self.engine.borrow_mut() = SearchEngine::new(merged);
-        *self.updates_cache.borrow_mut() = updates;
-        self.refresh_all_views();
+            let _ = tx.send(updates);
+        });
+
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(15), move || {
+            let Some(ctrl) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            match rx.try_recv() {
+                Ok(updates) => {
+                    let count = updates.len();
+                    *ctrl.updates_cache.borrow_mut() = updates;
+                    ctrl.refresh_all_views();
+                    ctrl.show_toast(&format!(
+                        "Update check complete ({count} update(s) available)."
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            }
+        });
+    }
+
+    fn reload_backend_data(self: &Rc<Self>) {
+        self.spawn_async_index_reload();
     }
 
     fn refresh_all_views(self: &Rc<Self>) {
@@ -616,8 +811,8 @@ impl AppHubController {
             }),
         );
 
-        let statuses: Vec<_> = self.backends.iter().map(|b| b.status_summary()).collect();
-        self.settings_view.refresh_backends(&statuses);
+        self.settings_view
+            .refresh_backends(&self.backend_statuses.borrow());
         self.refresh_queue_only();
     }
 
@@ -646,6 +841,7 @@ impl AppHubController {
         }
         self.pump_active.set(true);
         let ctrl = self.clone();
+        let mut pulse_div: u8 = 0;
         glib::timeout_add_local(Duration::from_millis(40), move || {
             let mut saw_update = false;
             let mut saw_mutated = false;
@@ -656,6 +852,7 @@ impl AppHubController {
                 }
             }
             if saw_mutated {
+                ctrl.refresh_queue_only();
                 ctrl.reload_backend_data();
             } else if saw_update {
                 ctrl.refresh_queue_only();
@@ -668,10 +865,15 @@ impl AppHubController {
                 .all(|s| s.status.is_terminal());
             if all_done {
                 ctrl.pump_active.set(false);
+                if ctrl.pending_remote_update_check.replace(false) {
+                    ctrl.spawn_async_remote_update_check();
+                }
                 glib::ControlFlow::Break
             } else {
-                // Pulse indeterminate active bars smoothly while an operation is running
-                ctrl.refresh_queue_only();
+                pulse_div = pulse_div.wrapping_add(1);
+                if pulse_div % 4 == 0 {
+                    ctrl.queue_view.pulse_active_indeterminate();
+                }
                 glib::ControlFlow::Continue
             }
         });
@@ -775,18 +977,50 @@ impl AppHubController {
         self.navigate_to(AppPage::Queue);
     }
 
-    fn enqueue_refresh_metadata(self: &Rc<Self>) {
+    fn execute_refresh_and_update_check(self: &Rc<Self>) {
+        let mut enqueued_any = false;
         for b in &self.backends {
-            if b.is_available() && b.kind() != BackendKind::Pacman {
-                let _ = self.enqueue_mutation(
-                    format!("Refresh {} Metadata", b.kind().display_label()),
-                    b.kind(),
-                    BackendMutation::RefreshMetadata,
-                );
+            if b.is_available()
+                && b.kind() != BackendKind::Pacman
+                && self
+                    .enqueue_mutation(
+                        format!("Refresh {} Metadata", b.kind().display_label()),
+                        b.kind(),
+                        BackendMutation::RefreshMetadata,
+                    )
+                    .is_ok()
+            {
+                enqueued_any = true;
             }
         }
-        self.reload_backend_data();
-        self.show_toast("Refreshed local package metadata.");
+        if enqueued_any {
+            self.pending_remote_update_check.set(true);
+            self.navigate_to(AppPage::Queue);
+        } else {
+            self.spawn_async_remote_update_check();
+        }
+    }
+
+    fn enqueue_refresh_metadata(self: &Rc<Self>) {
+        let has_privileged_apt = self
+            .backends
+            .iter()
+            .any(|b| b.kind() == BackendKind::Apt && b.is_available());
+        if has_privileged_apt {
+            let ctrl = self.clone();
+            show_confirm_modal(
+                &self.window,
+                "Check for Package Updates",
+                "Refresh APT repository metadata (requires PolicyKit authorization) and query active package sources for updates?",
+                "Check Updates",
+                false,
+                move || {
+                    ctrl.execute_refresh_and_update_check();
+                },
+            );
+        } else {
+            self.execute_refresh_and_update_check();
+        }
     }
 
     fn prompt_and_update_all(self: &Rc<Self>) {
@@ -801,28 +1035,10 @@ impl AppHubController {
             "Update All",
             false,
             move || {
-                for b in &ctrl.backends {
-                    if b.is_available() {
-                        let has_for_bk = ctrl
-                            .updates_cache
-                            .borrow()
-                            .iter()
-                            .any(|u| u.backend == b.kind());
-                        if has_for_bk {
-                            let _ = ctrl.enqueue_mutation(
-                                format!("Update All ({})", b.kind().display_label()),
-                                b.kind(),
-                                BackendMutation::UpdateAll { user_scope: false },
-                            );
-                            if b.kind() == BackendKind::Flatpak {
-                                let _ = ctrl.enqueue_mutation(
-                                    "Update User Flatpaks".to_string(),
-                                    BackendKind::Flatpak,
-                                    BackendMutation::UpdateAll { user_scope: true },
-                                );
-                            }
-                        }
-                    }
+                let planned =
+                    plan_update_all_mutations(&ctrl.backends, &ctrl.updates_cache.borrow());
+                for (title, kind, mutation) in planned {
+                    let _ = ctrl.enqueue_mutation(title, kind, mutation);
                 }
                 ctrl.navigate_to(AppPage::Queue);
             },
@@ -879,21 +1095,46 @@ impl AppHubController {
             self.show_toast("Enter an https:// catalog URL first.");
             return;
         }
-        match fetch_and_cache_public_catalog(trimmed, &self.cache_dir) {
-            Ok(doc) => {
-                self.reload_backend_data();
-                self.show_toast(&format!(
-                    "Updated public catalog ({} apps, v{}).",
-                    doc.apps.len(),
-                    doc.catalog_version
-                ));
-            }
-            Err(e) => {
-                self.show_toast(&format!(
-                    "Catalog update failed ({e}); keeping local catalog."
-                ));
-            }
+        if let Err(e) = validate_https_url(trimmed) {
+            self.show_toast(&format!("Invalid catalog URL: {e}"));
+            return;
         }
+        let target_url = trimmed.to_string();
+        let cache_dir = self.cache_dir.clone();
+        self.show_toast("Refreshing public catalog in background…");
+
+        let (tx, rx) =
+            mpsc::channel::<Result<crate::catalog::schema::CatalogDocument, AppHubError>>();
+        thread::spawn(move || {
+            let res = fetch_and_cache_public_catalog(&target_url, &cache_dir);
+            let _ = tx.send(res);
+        });
+
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(25), move || {
+            let Some(ctrl) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            match rx.try_recv() {
+                Ok(Ok(doc)) => {
+                    ctrl.reload_backend_data();
+                    ctrl.show_toast(&format!(
+                        "Updated public catalog ({} apps, v{}).",
+                        doc.apps.len(),
+                        doc.catalog_version
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Ok(Err(e)) => {
+                    ctrl.show_toast(&format!(
+                        "Catalog update failed ({e}); keeping local catalog."
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            }
+        });
     }
 
     fn clear_metadata_cache(self: &Rc<Self>) {

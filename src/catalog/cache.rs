@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Mukutist
 
-use crate::config::fs_safe::{read_regular_nofollow, write_atomic_nofollow};
+use crate::config::fs_safe::{
+    check_not_symlink, read_regular_nofollow, remove_regular_nofollow, write_atomic_nofollow,
+};
 use crate::error::AppHubError;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -86,16 +88,21 @@ impl VersionedCacheStore {
         Some(env.payload)
     }
 
+    pub fn remove_entry(&self, filename: &str) -> Result<(), AppHubError> {
+        remove_regular_nofollow(&self.cache_dir, filename)
+    }
+
     pub fn clear_all(&self) -> Result<(), AppHubError> {
-        if !self.cache_dir.exists() {
+        if !check_not_symlink(&self.cache_dir)? {
             return Ok(());
         }
         let rd = std::fs::read_dir(&self.cache_dir).map_err(|e| AppHubError::Io(e.to_string()))?;
         for entry in rd.flatten() {
-            let p = entry.path();
             if let Ok(ft) = entry.file_type() {
-                if ft.is_file() {
-                    let _ = std::fs::remove_file(p);
+                if !ft.is_dir() {
+                    if let Some(name) = entry.file_name().to_str() {
+                        let _ = remove_regular_nofollow(&self.cache_dir, name);
+                    }
                 }
             }
         }

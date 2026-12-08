@@ -17,6 +17,7 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use std::collections::HashSet;
 use std::fs;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -229,6 +230,131 @@ fn pump_gtk_for(duration: Duration) {
     }
 }
 
+fn find_cancel_button(root: &gtk4::Widget) -> Option<gtk4::Button> {
+    if let Ok(btn) = root.clone().downcast::<gtk4::Button>() {
+        if btn.label().as_deref() == Some("Cancel") {
+            return Some(btn);
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        if let Some(found) = find_cancel_button(&c) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
+fn find_log_expander(root: &gtk4::Widget) -> Option<gtk4::Expander> {
+    if let Ok(exp) = root.clone().downcast::<gtk4::Expander>() {
+        if exp.label().as_deref() == Some("Transaction Output Log") {
+            return Some(exp);
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        if let Some(found) = find_log_expander(&c) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
+struct SlowAsyncGuiBackend {
+    list_updates_calls: Arc<AtomicUsize>,
+    in_commit_gate: Arc<AtomicBool>,
+    release_job: Arc<AtomicBool>,
+}
+
+impl PackageBackend for SlowAsyncGuiBackend {
+    fn kind(&self) -> BackendKind {
+        BackendKind::Flatpak
+    }
+    fn is_available(&self) -> bool {
+        true
+    }
+    fn status_summary(&self) -> BackendStatus {
+        BackendStatus {
+            backend: BackendKind::Flatpak,
+            available: true,
+            configured_sources: vec!["flathub".to_string()],
+            requires_setup_note: None,
+        }
+    }
+    fn load_index(&self) -> Result<BackendIndex, AppHubError> {
+        std::thread::sleep(Duration::from_millis(220));
+        Ok(BackendIndex {
+            backend: Some(BackendKind::Flatpak),
+            packages: vec![PackageRecord {
+                backend: BackendKind::Flatpak,
+                package_id: "org.videolan.VLC".to_string(),
+                app_id: Some("org.videolan.VLC".to_string()),
+                display_name: "VLC Media Player".to_string(),
+                summary: "Multimedia player".to_string(),
+                description: "VLC Flatpak".to_string(),
+                version: "3.0.21".to_string(),
+                repository: "flathub".to_string(),
+                license: Some("GPL-2.0-or-later".to_string()),
+                homepage: Some("https://www.videolan.org/vlc/".to_string()),
+                developer: Some("VideoLAN".to_string()),
+                categories: vec!["Multimedia".to_string()],
+                icon_name: Some("vlc".to_string()),
+                icon_path: None,
+                screenshots: Vec::new(),
+                download_size_bytes: None,
+                installed_size_bytes: None,
+                dependencies: Vec::new(),
+                kind: PackageKind::DesktopApp,
+                origin_note: OriginNote::None,
+                install_state: InstallState::NotInstalled,
+                user_scope: true,
+            }],
+            configured_sources: vec!["flathub".to_string()],
+        })
+    }
+    fn list_installed(&self) -> Result<Vec<PackageRecord>, AppHubError> {
+        Ok(Vec::new())
+    }
+    fn list_updates(&self) -> Result<Vec<PackageUpdate>, AppHubError> {
+        self.list_updates_calls.fetch_add(1, Ordering::SeqCst);
+        Ok(Vec::new())
+    }
+    fn get_details(&self, _package_id: &str) -> Result<Option<PackageDetails>, AppHubError> {
+        Ok(None)
+    }
+    fn execute_mutation(
+        &self,
+        _op: BackendMutation,
+        _cancel: &CancelToken,
+        progress: &mut dyn FnMut(ProgressUpdate),
+    ) -> Result<MutationOutcome, AppHubError> {
+        progress(ProgressUpdate {
+            phase: ProgressPhase::Downloading,
+            percent: Some(25.0),
+            message: "Fetching bundle chunk 1".to_string(),
+            can_cancel: true,
+        });
+        while !self.in_commit_gate.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        progress(ProgressUpdate {
+            phase: ProgressPhase::Installing,
+            percent: Some(85.0),
+            message: "Committing ostree deployment".to_string(),
+            can_cancel: false,
+        });
+        while !self.release_job.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        Ok(MutationOutcome {
+            summary: "Installed VLC".to_string(),
+            log_lines: vec!["Done".to_string()],
+        })
+    }
+}
+
 fn main() {
     adw::init().expect("initialize GTK4 + libadwaita under Xvfb");
 
@@ -313,6 +439,92 @@ fn main() {
     ctrl.shutdown();
     ctrl.window().close();
     pump_gtk_for(Duration::from_millis(30));
+
+    // Regression C3, C4 & I9:
+    // - C4: build_with_backends must NOT block the GTK main thread on slow load_index()
+    //       and must NOT invoke Flatpak network list_updates() automatically on startup.
+    // - C3: QueueView must keep persistent Cancel GtkButton and GtkExpander widgets across 40ms ticks.
+    // - I9: Closing the window during a non-cancellable commit must be blocked until commit finishes.
+    let list_updates_calls = Arc::new(AtomicUsize::new(0));
+    let in_commit_gate = Arc::new(AtomicBool::new(false));
+    let release_job = Arc::new(AtomicBool::new(false));
+    let slow_bk: Vec<Arc<dyn PackageBackend>> = vec![Arc::new(SlowAsyncGuiBackend {
+        list_updates_calls: list_updates_calls.clone(),
+        in_commit_gate: in_commit_gate.clone(),
+        release_job: release_job.clone(),
+    })];
+    let t_build = Instant::now();
+    let ctrl2 = AppHubShell::build_with_backends(
+        &app,
+        slow_bk,
+        SettingsStore::new(tmp.join("cfg2")),
+        tmp.join("cache2"),
+        AppPage::Queue,
+    )
+    .expect("construct non-blocking AppHubShell");
+    let build_elapsed = t_build.elapsed();
+    assert!(
+        build_elapsed < Duration::from_millis(140),
+        "C4: build_with_backends blocked main thread for {build_elapsed:?} (expected off-thread async index load)"
+    );
+    ctrl2.window().present();
+    pump_gtk_for(Duration::from_millis(320));
+    assert_eq!(
+        list_updates_calls.load(Ordering::SeqCst),
+        0,
+        "C4: startup must never call Flatpak network list_updates() automatically"
+    );
+
+    assert!(ctrl2.open_app_details("org.videolan.VLC"));
+    ctrl2.navigate_to(AppPage::Queue);
+    let _job_id = ctrl2
+        .trigger_install_selected_details_source()
+        .expect("enqueue slow VLC install");
+    pump_gtk_for(Duration::from_millis(90));
+
+    let win_widget: gtk4::Widget = ctrl2.window().upcast();
+    let btn1 = find_cancel_button(&win_widget).expect("Cancel button visible during Downloading");
+    let exp1 = find_log_expander(&win_widget).expect("Log expander visible during Downloading");
+    exp1.set_expanded(true);
+    let btn1_ptr = btn1.as_ptr();
+    let exp1_ptr = exp1.as_ptr();
+
+    // Pump across multiple 40ms ticks while job remains in Downloading
+    pump_gtk_for(Duration::from_millis(130));
+    let btn2 = find_cancel_button(&win_widget).expect("Cancel button still visible");
+    let exp2 = find_log_expander(&win_widget).expect("Log expander still visible");
+    assert_eq!(
+        btn1_ptr,
+        btn2.as_ptr(),
+        "C3: QueueView recreated Cancel GtkButton mid-flight, breaking mouse clicks"
+    );
+    assert_eq!(
+        exp1_ptr,
+        exp2.as_ptr(),
+        "C3: QueueView recreated GtkExpander mid-flight"
+    );
+    assert!(
+        exp2.is_expanded(),
+        "C3: QueueView collapsed user-opened Transaction Output Log expander"
+    );
+
+    // Advance job into non-cancellable commit phase and verify window close is blocked (I9)
+    in_commit_gate.store(true, Ordering::SeqCst);
+    pump_gtk_for(Duration::from_millis(90));
+    ctrl2.window().close();
+    pump_gtk_for(Duration::from_millis(40));
+    assert!(
+        ctrl2.window().is_visible(),
+        "I9: closing window must be blocked while a non-cancellable commit is active"
+    );
+
+    // Release commit and verify shutdown + close succeeds cleanly
+    release_job.store(true, Ordering::SeqCst);
+    pump_gtk_for(Duration::from_millis(120));
+    ctrl2.shutdown();
+    ctrl2.window().close();
+    pump_gtk_for(Duration::from_millis(30));
+
     let _ = fs::remove_dir_all(&tmp);
     println!("stage6_gtk_ui_lifecycle_tests: ALL 8 VIEWS & QUEUE LIFECYCLE PASSED");
 }

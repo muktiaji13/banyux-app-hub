@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Mukutist
 
 use crate::catalog::cache::{file_mtime_size_fingerprint, VersionedCacheStore};
+use crate::config::fs_safe::check_not_symlink;
 use crate::error::AppHubError;
 use crate::package::backend::{
     classify_helper_exit, CommandRunner, HelperJsonEvent, PackageBackend, SystemCommandRunner,
@@ -21,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 const APT_CACHE_FILENAME: &str = "apt_index_v1.json";
@@ -248,17 +250,28 @@ struct RawDebStanza {
 }
 
 fn parse_deb_stanzas<R: BufRead>(
-    reader: R,
+    mut reader: R,
     mut on_stanza: impl FnMut(RawDebStanza),
 ) -> Result<(), AppHubError> {
     let mut cur = RawDebStanza::default();
     let mut in_desc = false;
     let mut has_any = false;
+    let mut raw_buf = Vec::with_capacity(512);
 
-    for line_res in reader.lines() {
-        let Ok(line) = line_res else {
+    loop {
+        raw_buf.clear();
+        let Ok(n) = reader.read_until(b'\n', &mut raw_buf) else {
             break;
         };
+        if n == 0 {
+            break;
+        }
+        while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
+            raw_buf.pop();
+        }
+        let line_cow = String::from_utf8_lossy(&raw_buf);
+        let line = line_cow.as_ref();
+
         if line.trim().is_empty() {
             if has_any && !cur.package.is_empty() {
                 on_stanza(std::mem::take(&mut cur));
@@ -368,9 +381,29 @@ fn classify_apt_kind(pkg: &str, section: &str, has_desktop: bool) -> PackageKind
     }
 }
 
+fn is_apt_packages_list(filename: &str) -> bool {
+    filename.ends_with("_Packages")
+        || filename.ends_with("_Packages.gz")
+        || filename.ends_with("_Packages.lz4")
+        || filename.ends_with("_Packages.zst")
+        || filename.ends_with("_Packages.xz")
+        || filename.ends_with("_Packages.bz2")
+}
+
+fn is_apt_helper_compressed_list(filename: &str) -> bool {
+    filename.ends_with("_Packages.lz4")
+        || filename.ends_with("_Packages.zst")
+        || filename.ends_with("_Packages.xz")
+        || filename.ends_with("_Packages.bz2")
+}
+
 fn derive_apt_repo_label(filename: &str) -> String {
     let stem = filename
         .trim_end_matches(".gz")
+        .trim_end_matches(".lz4")
+        .trim_end_matches(".zst")
+        .trim_end_matches(".xz")
+        .trim_end_matches(".bz2")
         .trim_end_matches("_Packages");
     let parts: Vec<&str> = stem.split('_').collect();
     if let Some(dists_pos) = parts.iter().position(|p| *p == "dists") {
@@ -424,7 +457,7 @@ impl AptBackend {
             names.sort();
             for p in names {
                 let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                if fname.ends_with("_Packages") || fname.ends_with("_Packages.gz") {
+                if is_apt_packages_list(fname) {
                     if let Some(fp) = file_mtime_size_fingerprint(&p) {
                         parts.push(format!("{fname}:{fp}"));
                     }
@@ -509,15 +542,14 @@ impl PackageBackend for AptBackend {
 
             for path in list_paths {
                 let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                let is_gz = fname.ends_with("_Packages.gz");
-                let is_plain = fname.ends_with("_Packages");
-                if !is_gz && !is_plain {
+                if !is_apt_packages_list(fname) || !check_not_symlink(&path).unwrap_or(false) {
                     continue;
                 }
+                let is_gz = fname.ends_with("_Packages.gz");
+                let is_helper_comp = is_apt_helper_compressed_list(fname);
                 let repo_label = derive_apt_repo_label(fname);
                 sources_set.insert(repo_label.clone());
 
-                let file = File::open(&path).map_err(|e| AppHubError::Io(e.to_string()))?;
                 let mut process_stanza = |st: RawDebStanza| {
                     if validate_package_id(IdDomain::Apt, &st.package).is_err() {
                         return;
@@ -591,11 +623,33 @@ impl PackageBackend for AptBackend {
                     );
                 };
 
-                if is_gz {
-                    let gz = GzDecoder::new(file);
-                    parse_deb_stanzas(BufReader::new(gz), &mut process_stanza)?;
+                if is_helper_comp {
+                    let apt_helper = self.sysroot.join("usr/lib/apt/apt-helper");
+                    if !apt_helper.is_file() {
+                        continue;
+                    }
+                    let Ok(mut child) = Command::new(&apt_helper)
+                        .arg("cat-file")
+                        .arg(&path)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null())
+                        .spawn()
+                    else {
+                        continue;
+                    };
+                    if let Some(stdout) = child.stdout.take() {
+                        let _ = parse_deb_stanzas(BufReader::new(stdout), &mut process_stanza);
+                    }
+                    let _ = child.wait();
                 } else {
-                    parse_deb_stanzas(BufReader::new(file), &mut process_stanza)?;
+                    let file = File::open(&path).map_err(|e| AppHubError::Io(e.to_string()))?;
+                    if is_gz {
+                        let gz = GzDecoder::new(file);
+                        parse_deb_stanzas(BufReader::new(gz), &mut process_stanza)?;
+                    } else {
+                        parse_deb_stanzas(BufReader::new(file), &mut process_stanza)?;
+                    }
                 }
             }
         }
@@ -607,7 +661,13 @@ impl PackageBackend for AptBackend {
             {
                 continue;
             }
-            let deps = parse_dep_names(&st.depends);
+            let mut deps = parse_dep_names(&st.pre_depends);
+            for d in parse_dep_names(&st.depends) {
+                if !deps.contains(&d) {
+                    deps.push(d);
+                }
+            }
+            let origin_note = detect_ubuntu_snap_transition(&st, &deps);
             let hint = desktop_hints.get(&pkg_name);
             let kind = classify_apt_kind(&pkg_name, &st.section, hint.is_some());
             records_by_id.insert(
@@ -636,7 +696,7 @@ impl PackageBackend for AptBackend {
                     installed_size_bytes: st.installed_size_kb.map(|k| k * 1024),
                     dependencies: deps,
                     kind,
-                    origin_note: OriginNote::None,
+                    origin_note,
                     install_state: InstallState::Installed {
                         version: st.version,
                     },
@@ -772,6 +832,7 @@ impl PackageBackend for AptBackend {
         let args = &full_argv[1..];
 
         let mut logs = Vec::new();
+        let cancel_gate = cancel.clone();
         let out = self
             .runner
             .run_streaming(program, args, cancel, &mut |line| {
@@ -783,6 +844,9 @@ impl PackageBackend for AptBackend {
                             can_cancel,
                             detail,
                         } => {
+                            if !can_cancel {
+                                cancel_gate.disallow_cancel();
+                            }
                             logs.push(detail.clone());
                             progress(ProgressUpdate {
                                 phase,
@@ -797,6 +861,9 @@ impl PackageBackend for AptBackend {
                         }
                     }
                 } else if let Some(upd) = parse_apt_status_fd_line(line) {
+                    if !upd.can_cancel {
+                        cancel_gate.disallow_cancel();
+                    }
                     logs.push(upd.message.clone());
                     progress(upd);
                 } else {
@@ -804,7 +871,7 @@ impl PackageBackend for AptBackend {
                 }
             })?;
 
-        let _ = self.cache_store.clear_all();
+        let _ = self.cache_store.remove_entry(APT_CACHE_FILENAME);
         classify_helper_exit("APT", out, logs)
     }
 }

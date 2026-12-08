@@ -87,6 +87,19 @@ pub fn parse_cli_args(args: &[String]) -> Result<CliAction, String> {
     }
 }
 
+pub fn extract_open_page_from_args(args: &[String]) -> Option<AppPage> {
+    let mut idx = 0usize;
+    while idx < args.len() {
+        if args[idx] == "--open-page" {
+            if let Some(slug) = args.get(idx + 1) {
+                return AppPage::parse_slug(slug);
+            }
+        }
+        idx += 1;
+    }
+    None
+}
+
 pub fn default_host_backends(cache_dir: &Path) -> Vec<Arc<dyn PackageBackend>> {
     vec![
         Arc::new(AptBackend::new_host(cache_dir.to_path_buf())),
@@ -103,6 +116,7 @@ struct ControlCenterStatusPayload {
     installed: bool,
     flathub_configured: bool,
     default_source_policy: String,
+    update_check_policy: &'static str,
     backends: Vec<crate::package::model::BackendStatus>,
 }
 
@@ -127,6 +141,7 @@ pub fn render_status_json(
         installed: true,
         flathub_configured,
         default_source_policy: format!("{:?}", cfg.source_preference),
+        update_check_policy: "manual",
         backends: statuses,
     };
     serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
@@ -164,15 +179,30 @@ pub fn run_gui(initial_page: AppPage) -> i32 {
         return 1;
     }
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gtk4::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
     let held_shell: Rc<RefCell<Option<RcShell>>> = Rc::new(RefCell::new(None));
-    let held_activate = held_shell.clone();
+    let held_cmdline = held_shell.clone();
 
-    app.connect_activate(move |adw_app| {
-        if let Some(existing) = held_activate.borrow().as_ref() {
+    app.connect_command_line(move |adw_app, cmdline| {
+        let arg_strings: Vec<String> = cmdline
+            .arguments()
+            .into_iter()
+            .skip(1)
+            .map(|os| os.to_string_lossy().into_owned())
+            .collect();
+        let requested_page = extract_open_page_from_args(&arg_strings);
+
+        if let Some(existing) = held_cmdline.borrow().as_ref() {
+            if let Some(page) = requested_page {
+                existing.navigate_to(page);
+            }
             existing.window().present();
-            return;
+            return 0;
         }
+
         let settings_store = SettingsStore::default_user_store();
         let cache_store = VersionedCacheStore::default_user_store();
         let cache_dir = cache_store.cache_dir().to_path_buf();
@@ -183,19 +213,22 @@ pub fn run_gui(initial_page: AppPage) -> i32 {
             backends,
             settings_store,
             cache_dir,
-            initial_page,
+            requested_page.unwrap_or(initial_page),
         ) {
             Ok(shell) => {
                 shell.window().present();
-                *held_activate.borrow_mut() = Some(shell);
+                *held_cmdline.borrow_mut() = Some(shell);
+                0
             }
             Err(e) => {
                 eprintln!("Error initializing BANYUX App Hub UI: {e}");
+                1
             }
         }
     });
 
-    let code = app.run_with_args::<&str>(&[]);
+    let raw_args: Vec<String> = std::env::args().collect();
+    let code = app.run_with_args(&raw_args);
     if let Some(shell) = held_shell.borrow_mut().take() {
         shell.shutdown();
     }

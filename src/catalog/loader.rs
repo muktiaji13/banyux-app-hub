@@ -87,6 +87,8 @@ pub fn fetch_and_cache_public_catalog(
         .args([
             "--proto",
             "=https",
+            "--proto-redir",
+            "=https",
             "--tlsv1.2",
             "-fsSL",
             "--max-filesize",

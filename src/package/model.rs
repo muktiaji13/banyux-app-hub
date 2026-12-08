@@ -83,21 +83,32 @@ impl InstallState {
 pub struct PackageRecord {
     pub backend: BackendKind,
     pub package_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_id: Option<String>,
     pub display_name: String,
     pub summary: String,
     pub description: String,
     pub version: String,
     pub repository: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub developer: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screenshots: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installed_size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dependencies: Vec<String>,
     pub kind: PackageKind,
     pub origin_note: OriginNote,
@@ -187,23 +198,51 @@ pub struct MutationOutcome {
     pub log_lines: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CancelToken {
     flag: Arc<AtomicBool>,
+    allow_cancel: Arc<AtomicBool>,
+}
+
+impl Default for CancelToken {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CancelToken {
     pub fn new() -> Self {
         Self {
             flag: Arc::new(AtomicBool::new(false)),
+            allow_cancel: Arc::new(AtomicBool::new(true)),
         }
     }
 
-    pub fn request_cancel(&self) {
+    pub fn disallow_cancel(&self) {
+        self.allow_cancel.store(false, Ordering::SeqCst);
+    }
+
+    pub fn can_cancel_now(&self) -> bool {
+        self.allow_cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn try_request_cancel(&self) -> Result<(), crate::error::AppHubError> {
+        if !self.allow_cancel.load(Ordering::SeqCst) {
+            return Err(crate::error::AppHubError::CancellationUnsafe);
+        }
         self.flag.store(true, Ordering::SeqCst);
+        if !self.allow_cancel.load(Ordering::SeqCst) {
+            self.flag.store(false, Ordering::SeqCst);
+            return Err(crate::error::AppHubError::CancellationUnsafe);
+        }
+        Ok(())
+    }
+
+    pub fn request_cancel(&self) {
+        let _ = self.try_request_cancel();
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::SeqCst)
+        self.flag.load(Ordering::SeqCst) && self.allow_cancel.load(Ordering::SeqCst)
     }
 }

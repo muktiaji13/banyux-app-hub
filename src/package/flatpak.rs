@@ -23,7 +23,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const FLATPAK_APPSTREAM_CACHE_FILE: &str = "flatpak_appstream_v1.json";
 const FLATPAK_FULL_INDEX_CACHE_FILE: &str = "flatpak_index_v1.json";
@@ -83,7 +83,9 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
     let mut cur: Option<RawComponent> = None;
     let mut skip_lang_depth: usize = 0;
     let mut in_developer = false;
+    let mut in_releases = false;
     let mut in_description = false;
+    let mut in_desc_para = false;
     let mut active_tag = String::new();
     let mut active_url_is_homepage = false;
 
@@ -112,14 +114,15 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
                     }
                     match tag {
                         b"developer" => in_developer = true,
-                        b"description" => in_description = true,
-                        b"p" | b"li" if in_description => {
+                        b"releases" => in_releases = true,
+                        b"description" if !in_releases => in_description = true,
+                        b"p" | b"li" if in_description && !in_releases => {
                             if let Some(c) = cur.as_mut() {
                                 c.current_para.clear();
                             }
-                            active_tag = "desc_para".to_string();
+                            in_desc_para = true;
                         }
-                        b"url" => {
+                        b"url" if !in_releases => {
                             active_url_is_homepage =
                                 attr_value(e, b"type").as_deref() == Some("homepage");
                             active_tag = "url".to_string();
@@ -134,8 +137,10 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
                             }
                         }
                         _ => {
-                            if let Ok(s) = std::str::from_utf8(tag) {
-                                active_tag = s.to_string();
+                            if !in_desc_para && !in_releases {
+                                if let Ok(s) = std::str::from_utf8(tag) {
+                                    active_tag = s.to_string();
+                                }
                             }
                         }
                     }
@@ -153,47 +158,58 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
                 }
             }
             Ok(Event::Text(ref t)) => {
-                if skip_lang_depth == 0 {
+                if skip_lang_depth == 0 && !in_releases {
                     if let (Some(c), Ok(txt_cow)) = (cur.as_mut(), t.unescape()) {
                         let txt = txt_cow.trim();
                         if !txt.is_empty() {
-                            match active_tag.as_str() {
-                                "id" if c.id.is_empty() => c.id = txt.to_string(),
-                                "name" => {
-                                    if in_developer {
-                                        if c.developer.is_none() {
-                                            c.developer = Some(txt.to_string());
+                            if in_desc_para && in_description {
+                                let starts_with_punct =
+                                    txt.starts_with(['.', ',', ';', ':', '!', '?', ')', ']']);
+                                let ends_with_open = c.current_para.ends_with(['(', '[']);
+                                if !c.current_para.is_empty()
+                                    && !starts_with_punct
+                                    && !ends_with_open
+                                {
+                                    c.current_para.push(' ');
+                                }
+                                c.current_para.push_str(txt);
+                            } else {
+                                match active_tag.as_str() {
+                                    "id" if c.id.is_empty() => c.id = txt.to_string(),
+                                    "name" => {
+                                        if in_developer {
+                                            if c.developer.is_none() {
+                                                c.developer = Some(txt.to_string());
+                                            }
+                                        } else if c.name.is_empty() {
+                                            c.name = txt.to_string();
                                         }
-                                    } else if c.name.is_empty() {
-                                        c.name = txt.to_string();
                                     }
-                                }
-                                "summary" if c.summary.is_empty() => c.summary = txt.to_string(),
-                                "project_license" if c.license.is_none() => {
-                                    c.license = Some(txt.to_string());
-                                }
-                                "category" if c.categories.len() < 8 => {
-                                    c.categories.push(txt.to_string());
-                                }
-                                "url" if active_url_is_homepage && c.homepage.is_none() => {
-                                    if validate_https_url(txt).is_ok() {
+                                    "summary" if c.summary.is_empty() => {
+                                        c.summary = txt.to_string()
+                                    }
+                                    "project_license" if c.license.is_none() => {
+                                        c.license = Some(txt.to_string());
+                                    }
+                                    "category" if c.categories.len() < 8 => {
+                                        c.categories.push(txt.to_string());
+                                    }
+                                    "url"
+                                        if active_url_is_homepage
+                                            && c.homepage.is_none()
+                                            && validate_https_url(txt).is_ok() =>
+                                    {
                                         c.homepage = Some(txt.to_string());
                                     }
-                                }
-                                "image" if c.screenshots.len() < 4 => {
-                                    if validate_https_url(txt).is_ok()
-                                        && !c.screenshots.iter().any(|u| u == txt)
+                                    "image"
+                                        if c.screenshots.len() < 4
+                                            && validate_https_url(txt).is_ok()
+                                            && !c.screenshots.iter().any(|u| u == txt) =>
                                     {
                                         c.screenshots.push(txt.to_string());
                                     }
+                                    _ => {}
                                 }
-                                "desc_para" if in_description => {
-                                    if !c.current_para.is_empty() {
-                                        c.current_para.push(' ');
-                                    }
-                                    c.current_para.push_str(txt);
-                                }
-                                _ => {}
                             }
                         }
                     }
@@ -209,17 +225,23 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
                 let tag = qn.as_ref();
                 match tag {
                     b"developer" => in_developer = false,
-                    b"description" => in_description = false,
-                    b"p" | b"li" if in_description => {
+                    b"releases" => in_releases = false,
+                    b"description" if !in_releases => {
+                        in_description = false;
+                        in_desc_para = false;
+                    }
+                    b"p" | b"li" if in_description && !in_releases => {
                         if let Some(c) = cur.as_mut() {
-                            if !c.current_para.is_empty() {
+                            if !c.current_para.is_empty() && c.description_paras.len() < 6 {
                                 c.description_paras
                                     .push(std::mem::take(&mut c.current_para));
+                            } else {
+                                c.current_para.clear();
                             }
                         }
-                        active_tag.clear();
+                        in_desc_para = false;
                     }
-                    b"url" => {
+                    b"url" if !in_releases => {
                         active_url_is_homepage = false;
                         active_tag.clear();
                     }
@@ -230,11 +252,15 @@ pub fn parse_appstream_xml_reader<R: BufRead>(
                             }
                         }
                         in_developer = false;
+                        in_releases = false;
                         in_description = false;
+                        in_desc_para = false;
                         active_tag.clear();
                     }
                     _ => {
-                        active_tag.clear();
+                        if !in_desc_para {
+                            active_tag.clear();
+                        }
                     }
                 }
             }
@@ -294,8 +320,13 @@ fn finalize_component(
     } else {
         raw.description_paras.join("\n\n")
     };
-    if description.len() > 1200 {
-        let mut cut = 1200;
+    let max_desc_bytes = if kind == PackageKind::DesktopApp {
+        800
+    } else {
+        280
+    };
+    if description.len() > max_desc_bytes {
+        let mut cut = max_desc_bytes;
         while cut > 0 && !description.is_char_boundary(cut) {
             cut -= 1;
         }
@@ -361,6 +392,7 @@ pub struct FlatpakBackend {
     user_flatpak_dir: Option<PathBuf>,
     cache_store: VersionedCacheStore,
     runner: Arc<dyn CommandRunner>,
+    mem_cache: Mutex<Option<(String, BackendIndex)>>,
 }
 
 impl FlatpakBackend {
@@ -386,6 +418,7 @@ impl FlatpakBackend {
             user_flatpak_dir,
             cache_store: VersionedCacheStore::new(cache_dir),
             runner,
+            mem_cache: Mutex::new(None),
         }
     }
 
@@ -681,11 +714,26 @@ impl PackageBackend for FlatpakBackend {
 
         let state_fp = self.full_state_fingerprint();
         if !state_fp.is_empty() {
+            let disk_cache_present = self
+                .cache_store
+                .cache_dir()
+                .join(FLATPAK_FULL_INDEX_CACHE_FILE)
+                .is_file();
+            if disk_cache_present {
+                let guard = self.mem_cache.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((cached_fp, cached_idx)) = guard.as_ref() {
+                    if cached_fp == &state_fp {
+                        return Ok(cached_idx.clone());
+                    }
+                }
+            }
             if let Some(cached) = self.cache_store.read_entry_if_fresh::<BackendIndex>(
                 FLATPAK_FULL_INDEX_CACHE_FILE,
                 &state_fp,
                 3600,
             ) {
+                *self.mem_cache.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some((state_fp, cached.clone()));
                 return Ok(cached);
             }
         }
@@ -724,6 +772,8 @@ impl PackageBackend for FlatpakBackend {
             let _ = self
                 .cache_store
                 .write_entry(FLATPAK_FULL_INDEX_CACHE_FILE, &state_fp, &idx);
+            *self.mem_cache.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((state_fp, idx.clone()));
         }
         Ok(idx)
     }
@@ -975,7 +1025,9 @@ impl PackageBackend for FlatpakBackend {
                 });
             })?;
 
-        let _ = self.cache_store.clear_all();
+        *self.mem_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let _ = self.cache_store.remove_entry(FLATPAK_APPSTREAM_CACHE_FILE);
+        let _ = self.cache_store.remove_entry(FLATPAK_FULL_INDEX_CACHE_FILE);
         classify_helper_exit("Flatpak", out, logs)
     }
 }

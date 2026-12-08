@@ -165,6 +165,10 @@ pub fn build_pacman_direct_argv(sub: &str, pkg: Option<&str>) -> Vec<String> {
 }
 
 pub fn parse_pacman_progress_line(line: &str) -> Option<ProgressUpdate> {
+    parse_pacman_progress_line_for_op(line, false)
+}
+
+pub fn parse_pacman_progress_line_for_op(line: &str, is_remove: bool) -> Option<ProgressUpdate> {
     let trimmed = line.trim();
     let lower = trimmed.to_ascii_lowercase();
     if lower.contains("retrieving packages") || lower.contains("downloading") {
@@ -174,16 +178,18 @@ pub fn parse_pacman_progress_line(line: &str) -> Option<ProgressUpdate> {
             message: trimmed.to_string(),
             can_cancel: true,
         })
-    } else if lower.contains("processing package changes") || lower.contains("installing ") {
+    } else if lower.contains("removing ")
+        || (is_remove && lower.contains("processing package changes"))
+    {
         Some(ProgressUpdate {
-            phase: ProgressPhase::Installing,
+            phase: ProgressPhase::Removing,
             percent: None,
             message: trimmed.to_string(),
             can_cancel: false,
         })
-    } else if lower.contains("removing ") {
+    } else if lower.contains("processing package changes") || lower.contains("installing ") {
         Some(ProgressUpdate {
-            phase: ProgressPhase::Removing,
+            phase: ProgressPhase::Installing,
             percent: None,
             message: trimmed.to_string(),
             can_cancel: false,
@@ -639,6 +645,7 @@ impl PackageBackend for PacmanBackend {
             ));
         }
 
+        let is_remove = matches!(op, BackendMutation::Remove { .. });
         let sub = match op {
             BackendMutation::Install { package_id, .. } => {
                 validate_package_id(IdDomain::Pacman, &package_id)?;
@@ -648,9 +655,15 @@ impl PackageBackend for PacmanBackend {
                 validate_package_id(IdDomain::Pacman, &package_id)?;
                 HelperSubcommand::PacmanRemove(package_id)
             }
-            BackendMutation::UpdateOne { .. }
-            | BackendMutation::UpdateAll { .. }
-            | BackendMutation::RefreshMetadata => HelperSubcommand::PacmanSyncUpgrade,
+            BackendMutation::UpdateOne { .. } | BackendMutation::UpdateAll { .. } => {
+                HelperSubcommand::PacmanSyncUpgrade
+            }
+            BackendMutation::RefreshMetadata => {
+                return Err(AppHubError::BackendUnavailable(
+                    "Standalone Pacman sync (-Sy) is disabled to prevent partial upgrades; use Update All (-Syu)."
+                        .to_string(),
+                ));
+            }
             BackendMutation::ConfigureFlathub { .. } => {
                 return Err(AppHubError::BackendUnavailable(
                     "Flathub configuration does not apply to Pacman".to_string(),
@@ -673,6 +686,7 @@ impl PackageBackend for PacmanBackend {
         let args = &full_argv[1..];
 
         let mut logs = Vec::new();
+        let cancel_gate = cancel.clone();
         let out = self
             .runner
             .run_streaming(program, args, cancel, &mut |line| {
@@ -684,6 +698,9 @@ impl PackageBackend for PacmanBackend {
                             can_cancel,
                             detail,
                         } => {
+                            if !can_cancel {
+                                cancel_gate.disallow_cancel();
+                            }
                             logs.push(detail.clone());
                             progress(ProgressUpdate {
                                 phase,
@@ -697,7 +714,10 @@ impl PackageBackend for PacmanBackend {
                             logs.push(format!("Error: {message}"))
                         }
                     }
-                } else if let Some(upd) = parse_pacman_progress_line(line) {
+                } else if let Some(upd) = parse_pacman_progress_line_for_op(line, is_remove) {
+                    if !upd.can_cancel {
+                        cancel_gate.disallow_cancel();
+                    }
                     logs.push(upd.message.clone());
                     progress(upd);
                 } else {
@@ -705,7 +725,7 @@ impl PackageBackend for PacmanBackend {
                 }
             })?;
 
-        let _ = self.cache_store.clear_all();
+        let _ = self.cache_store.remove_entry(PACMAN_CACHE_FILENAME);
         classify_helper_exit("Pacman", out, logs)
     }
 }

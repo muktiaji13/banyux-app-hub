@@ -26,7 +26,7 @@ Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package
   ```
 - **Arch Linux**:
   ```bash
-  sudo pacman -Sy --needed gtk4 libadwaita librsvg polkit flatpak curl desktop-file-utils
+  sudo pacman -Syu --needed gtk4 libadwaita librsvg polkit flatpak curl desktop-file-utils
   ```
 
 ---
