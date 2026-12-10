@@ -664,9 +664,9 @@ impl PackageBackend for PacmanBackend {
                         .to_string(),
                 ));
             }
-            BackendMutation::ConfigureFlathub { .. } => {
+            BackendMutation::ConfigureFlathub { .. } | BackendMutation::ConfigureBanyuxAptRepo => {
                 return Err(AppHubError::BackendUnavailable(
-                    "Flathub configuration does not apply to Pacman".to_string(),
+                    "External repository configuration does not apply to Pacman".to_string(),
                 ));
             }
         };

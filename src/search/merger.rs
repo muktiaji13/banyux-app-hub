@@ -116,16 +116,16 @@ pub fn map_raw_category(raw: &str) -> Option<CatalogCategory> {
 fn source_priority_score(src: &AppSourceOption, pref: SourcePreference) -> i32 {
     let mut score = match pref {
         SourcePreference::OfficialNativeFirst => match (src.backend, src.origin_note) {
-            (BackendKind::Apt | BackendKind::Pacman, OriginNote::None) => 300,
+            (BackendKind::Apt, OriginNote::None) | (BackendKind::Pacman, _) => 300,
+            (BackendKind::Banyux, _) => 280,
             (BackendKind::Flatpak, _) => 200,
             (BackendKind::Apt, OriginNote::UbuntuSnapTransition) => 50,
-            _ => 100,
         },
         SourcePreference::FlatpakFirst => match (src.backend, src.origin_note) {
             (BackendKind::Flatpak, _) => 300,
-            (BackendKind::Apt | BackendKind::Pacman, OriginNote::None) => 200,
+            (BackendKind::Banyux, _) => 250,
+            (BackendKind::Apt, OriginNote::None) | (BackendKind::Pacman, _) => 200,
             (BackendKind::Apt, OriginNote::UbuntuSnapTransition) => 50,
-            _ => 100,
         },
     };
     if src.install_state.is_installed() {
@@ -206,6 +206,7 @@ pub fn merge_catalog_and_backends(
                 CatalogBackendTag::Apt => BackendKind::Apt,
                 CatalogBackendTag::Flatpak => BackendKind::Flatpak,
                 CatalogBackendTag::Pacman => BackendKind::Pacman,
+                CatalogBackendTag::Banyux => BackendKind::Banyux,
             };
             let key = (bk, spec.package_id.clone());
             if let Some(rec) = pkg_lookup.get(&key) {

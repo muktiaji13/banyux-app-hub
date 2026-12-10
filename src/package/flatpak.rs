@@ -998,6 +998,11 @@ impl PackageBackend for FlatpakBackend {
                     ProgressPhase::Updating,
                 )
             }
+            BackendMutation::ConfigureBanyuxAptRepo => {
+                return Err(AppHubError::BackendUnavailable(
+                    "APT repository configuration does not apply to Flatpak".to_string(),
+                ));
+            }
         };
 
         progress(ProgressUpdate {

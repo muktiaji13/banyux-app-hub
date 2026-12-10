@@ -42,6 +42,7 @@ impl InstalledView {
                 "APT",
                 "Flatpak",
                 "Pacman",
+                "BANYUX Official",
             ])),
             gtk4::Expression::NONE,
         );
@@ -118,6 +119,7 @@ impl InstalledView {
             1 => Some(BackendKind::Apt),
             2 => Some(BackendKind::Flatpak),
             3 => Some(BackendKind::Pacman),
+            4 => Some(BackendKind::Banyux),
             _ => None,
         };
         let include_sys = self.show_system_switch.is_active();

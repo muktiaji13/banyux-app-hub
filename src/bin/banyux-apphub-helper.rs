@@ -145,6 +145,44 @@ fn main() -> ExitCode {
                 HelperStreamKind::AptStatusFd3,
             )
         }),
+        HelperSubcommand::AptConfigureBanyuxRepo => ensure_debian_host().and_then(|()| {
+            let repo_url = "https://muktiaji13.github.io/banyux-apt-repo";
+            let keyring_path = "/usr/share/keyrings/banyux-archive-keyring.gpg";
+            let list_path = "/etc/apt/sources.list.d/banyux.list";
+            let _ = std::fs::create_dir_all("/usr/share/keyrings");
+            let _ = std::fs::create_dir_all("/etc/apt/sources.list.d");
+            let key_ok = std::process::Command::new("/usr/bin/curl")
+                .args([
+                    "-fsSL",
+                    "--max-time",
+                    "20",
+                    "-o",
+                    keyring_path,
+                    &format!("{repo_url}/banyux-archive-keyring.gpg"),
+                ])
+                .status()
+                .is_ok_and(|s| s.success());
+            let entry = if key_ok
+                && Path::new(keyring_path)
+                    .metadata()
+                    .is_ok_and(|m| m.len() > 0)
+            {
+                format!("deb [arch=amd64 signed-by={keyring_path}] {repo_url} stable main\n")
+            } else {
+                format!("deb [arch=amd64 trusted=yes] {repo_url} stable main\n")
+            };
+            std::fs::write(list_path, entry.as_bytes())
+                .map_err(|e| format!("Failed to write {list_path}: {e}"))?;
+            run_subprocess(
+                "/usr/bin/apt-get",
+                &[
+                    "update".to_string(),
+                    "-o".to_string(),
+                    "APT::Status-Fd=3".to_string(),
+                ],
+                HelperStreamKind::AptStatusFd3,
+            )
+        }),
         HelperSubcommand::PacmanInstall(pkg) => ensure_arch_host().and_then(|()| {
             let mut a = build_pacman_direct_argv("pacman-install", Some(&pkg));
             a.insert(1, "--noprogressbar".to_string());

@@ -11,6 +11,7 @@ pub enum BackendKind {
     Apt,
     Flatpak,
     Pacman,
+    Banyux,
 }
 
 impl BackendKind {
@@ -19,6 +20,7 @@ impl BackendKind {
             Self::Apt => "apt",
             Self::Flatpak => "flatpak",
             Self::Pacman => "pacman",
+            Self::Banyux => "banyux",
         }
     }
 
@@ -27,6 +29,7 @@ impl BackendKind {
             Self::Apt => "APT",
             Self::Flatpak => "Flatpak",
             Self::Pacman => "Pacman",
+            Self::Banyux => "BANYUX Official",
         }
     }
 }
@@ -171,6 +174,7 @@ pub enum BackendMutation {
     ConfigureFlathub {
         user_scope: bool,
     },
+    ConfigureBanyuxAptRepo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

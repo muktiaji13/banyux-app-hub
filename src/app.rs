@@ -5,6 +5,7 @@ use crate::catalog::cache::VersionedCacheStore;
 use crate::config::settings::SettingsStore;
 use crate::package::apt::AptBackend;
 use crate::package::backend::PackageBackend;
+use crate::package::banyux::BanyuxReleaseBackend;
 use crate::package::flatpak::FlatpakBackend;
 use crate::package::model::BackendKind;
 use crate::package::pacman::PacmanBackend;
@@ -102,6 +103,7 @@ pub fn extract_open_page_from_args(args: &[String]) -> Option<AppPage> {
 
 pub fn default_host_backends(cache_dir: &Path) -> Vec<Arc<dyn PackageBackend>> {
     vec![
+        Arc::new(BanyuxReleaseBackend::new_host(cache_dir.to_path_buf())),
         Arc::new(AptBackend::new_host(cache_dir.to_path_buf())),
         Arc::new(PacmanBackend::new_host(cache_dir.to_path_buf())),
         Arc::new(FlatpakBackend::new_host(cache_dir.to_path_buf())),

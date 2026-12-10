@@ -145,7 +145,7 @@ impl PackageBackend for UiFixtureBackend {
                 },
                 user_scope: true,
             }],
-            BackendKind::Pacman => Vec::new(),
+            BackendKind::Pacman | BackendKind::Banyux => Vec::new(),
         };
         Ok(BackendIndex {
             backend: Some(self.kind),

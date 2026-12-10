@@ -48,7 +48,7 @@ fn bundled_catalog_parses_passes_strict_validation_and_covers_all_14_categories(
         }
         for src in &app.sources {
             let domain = match src.backend {
-                CatalogBackendTag::Apt => IdDomain::Apt,
+                CatalogBackendTag::Apt | CatalogBackendTag::Banyux => IdDomain::Apt,
                 CatalogBackendTag::Pacman => IdDomain::Pacman,
                 CatalogBackendTag::Flatpak => IdDomain::FlatpakApp,
             };

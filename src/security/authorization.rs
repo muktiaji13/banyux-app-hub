@@ -19,6 +19,7 @@ pub enum HelperSubcommand {
     AptRemove(String),
     AptUpgradeOne(String),
     AptUpgradeAll,
+    AptConfigureBanyuxRepo,
     PacmanInstall(String),
     PacmanRemove(String),
     PacmanSyncUpgrade,
@@ -56,6 +57,7 @@ pub fn parse_helper_argv(args: &[String]) -> Result<HelperSubcommand, AppHubErro
         }
         "apt-refresh" if args.len() == 1 => Ok(HelperSubcommand::AptRefresh),
         "apt-upgrade-all" if args.len() == 1 => Ok(HelperSubcommand::AptUpgradeAll),
+        "apt-enable-banyux-repo" if args.len() == 1 => Ok(HelperSubcommand::AptConfigureBanyuxRepo),
         "apt-install" if args.len() == 2 => {
             validate_package_id(IdDomain::Apt, &args[1])?;
             Ok(HelperSubcommand::AptInstall(args[1].clone()))
@@ -110,6 +112,9 @@ pub fn build_pkexec_helper_argv(helper_path: &Path, cmd: &HelperSubcommand) -> V
             argv.push(OsString::from(pkg));
         }
         HelperSubcommand::AptUpgradeAll => argv.push(OsString::from("apt-upgrade-all")),
+        HelperSubcommand::AptConfigureBanyuxRepo => {
+            argv.push(OsString::from("apt-enable-banyux-repo"))
+        }
         HelperSubcommand::PacmanInstall(pkg) => {
             argv.push(OsString::from("pacman-install"));
             argv.push(OsString::from(pkg));

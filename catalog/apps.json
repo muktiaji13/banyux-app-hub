@@ -1,7 +1,167 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026.12.1",
+  "catalog_version": "2026.12.2",
   "apps": [
+    {
+      "id": "org.banyux.Flow",
+      "name": "BANYUX Flow",
+      "summary": "Native Linux visual node-based workflow automation platform powered by MukutistSh",
+      "description": "Visual node-based workflow editor, static DAG and port validator, .flow to .mkti compiler, zero-polling inotify trigger manager, and interactive breakpoint debugger powered by MukutistSh.",
+      "developer": "BANYUX Project",
+      "categories": ["Development", "Productivity", "Utilities"],
+      "icon": "org.banyux.Flow",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-flow",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-flow" },
+        { "backend": "banyux", "package_id": "banyux-flow" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.Terminal",
+      "name": "BANYUX Terminal",
+      "summary": "Fast native Rust + GTK4 Linux PTY terminal emulator",
+      "description": "High-performance native Linux terminal emulator with custom VT and ANSI engine, split panes, tabs, scrollback search, command palette, and configurable profiles.",
+      "developer": "BANYUX Project",
+      "categories": ["System Tools", "Development", "Utilities"],
+      "icon": "org.banyux.Terminal",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-terminal",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-terminal" },
+        { "backend": "banyux", "package_id": "banyux-terminal" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.FileManager",
+      "name": "BANYUX File Manager",
+      "summary": "Dolphin-inspired dual-pane native Rust + GTK4 desktop file manager",
+      "description": "Modern Linux file manager featuring multi-tab navigation, F3 dual-pane split view, virtualized details/icon/compact modes, background transfer queue, Trash restore, and safe archive handling.",
+      "developer": "BANYUX Project",
+      "categories": ["File Management", "System Tools", "Utilities"],
+      "icon": "org.banyux.FileManager",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-file-manager",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-files" },
+        { "backend": "banyux", "package_id": "banyux-files" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.Browser",
+      "name": "BANYUX Browser",
+      "summary": "Chromium-powered native Linux desktop web browser with MV3 extensions",
+      "description": "Desktop web browser combining Chromium/CEF web compatibility, sandbox isolation, and Chrome extension support with a clean Rust-managed BANYUX desktop interface and profile isolation.",
+      "developer": "BANYUX Project",
+      "categories": ["Browser", "Internet"],
+      "icon": "org.banyux.Browser",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-browser",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-browser" },
+        { "backend": "banyux", "package_id": "banyux-browser" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.ControlCenter",
+      "name": "BANYUX Control Center",
+      "summary": "Centralized system settings, hardware diagnostics, and performance tuner",
+      "description": "Unified BANYUX OS system configuration hub managing hardware profiles, power and CPU tuning, network, display, audio, and ecosystem health.",
+      "developer": "BANYUX Project",
+      "categories": ["System Tools", "Utilities"],
+      "icon": "org.banyux.ControlCenter",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-control-center",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-control-center" },
+        { "backend": "banyux", "package_id": "banyux-control-center" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.QuickAction",
+      "name": "BANYUX Quick Action",
+      "summary": "Instant keyboard-driven desktop launcher and workflow trigger bar",
+      "description": "Lightweight native Linux application launcher, calculator, quick system command runner, and MukutistSh workflow trigger bar.",
+      "developer": "BANYUX Project",
+      "categories": ["Productivity", "Utilities"],
+      "icon": "org.banyux.QuickAction",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-quick-action",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-quick-action" },
+        { "backend": "banyux", "package_id": "banyux-quick-action" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.DesktopRemote",
+      "name": "BANYUX Desktop Remote",
+      "summary": "Encrypted low-latency Linux desktop and Android remote control",
+      "description": "Secure peer-to-peer remote desktop and input sharing suite for BANYUX OS and Linux with mutual fingerprint pairing and Android companion support.",
+      "developer": "BANYUX Project",
+      "categories": ["Internet", "Utilities", "System Tools"],
+      "icon": "org.banyux.DesktopRemote",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-desktop-remote",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-desktop-remote" },
+        { "backend": "banyux", "package_id": "banyux-desktop-remote" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
+      "id": "org.banyux.AppHub",
+      "name": "BANYUX App Hub",
+      "summary": "Native Linux application store and package updater for BANYUX OS",
+      "description": "Curated hybrid Linux software center uniting Official BANYUX Releases, APT, Flatpak, and Pacman with PolicyKit privilege separation.",
+      "developer": "BANYUX Project",
+      "categories": ["System Tools", "Utilities"],
+      "icon": "org.banyux.AppHub",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-app-hub",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-app-hub" },
+        { "backend": "banyux", "package_id": "banyux-app-hub" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
     {
       "id": "org.mozilla.firefox",
       "name": "Firefox",

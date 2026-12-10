@@ -481,13 +481,22 @@ impl PackageBackend for AptBackend {
 
     fn status_summary(&self) -> BackendStatus {
         let avail = self.is_available();
-        let configured_sources = if avail {
+        let mut configured_sources = if avail {
             self.load_index()
                 .map(|i| i.configured_sources)
                 .unwrap_or_default()
         } else {
             Vec::new()
         };
+        if avail
+            && self
+                .sysroot
+                .join("etc/apt/sources.list.d/banyux.list")
+                .is_file()
+            && !configured_sources.iter().any(|s| s == "banyux-apt-repo")
+        {
+            configured_sources.push("banyux-apt-repo".to_string());
+        }
         BackendStatus {
             backend: BackendKind::Apt,
             available: avail,
@@ -810,6 +819,7 @@ impl PackageBackend for AptBackend {
                 HelperSubcommand::AptUpgradeOne(package_id)
             }
             BackendMutation::UpdateAll { .. } => HelperSubcommand::AptUpgradeAll,
+            BackendMutation::ConfigureBanyuxAptRepo => HelperSubcommand::AptConfigureBanyuxRepo,
             BackendMutation::ConfigureFlathub { .. } => {
                 return Err(AppHubError::BackendUnavailable(
                     "Flathub configuration does not apply to APT".to_string(),

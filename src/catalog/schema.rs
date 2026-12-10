@@ -69,6 +69,7 @@ pub enum CatalogBackendTag {
     Apt,
     Flatpak,
     Pacman,
+    Banyux,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

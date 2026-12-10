@@ -126,7 +126,7 @@ pub fn validate_catalog(doc: &CatalogDocument) -> Result<(), AppHubError> {
         }
         for src in &app.sources {
             let domain = match src.backend {
-                CatalogBackendTag::Apt => IdDomain::Apt,
+                CatalogBackendTag::Apt | CatalogBackendTag::Banyux => IdDomain::Apt,
                 CatalogBackendTag::Pacman => IdDomain::Pacman,
                 CatalogBackendTag::Flatpak => IdDomain::FlatpakApp,
             };

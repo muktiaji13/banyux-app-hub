@@ -384,6 +384,7 @@ impl AppHubShell {
 
         let settings_view = {
             let ws_save = weak_slot.clone();
+            let ws_apt = weak_slot.clone();
             let ws_fh = weak_slot.clone();
             let ws_cat = weak_slot.clone();
             let ws_clr = weak_slot.clone();
@@ -392,6 +393,11 @@ impl AppHubShell {
                 Rc::new(move |new_cfg| {
                     if let Some(ctrl) = ws_save.borrow().upgrade() {
                         ctrl.apply_and_save_settings(new_cfg);
+                    }
+                }),
+                Rc::new(move || {
+                    if let Some(ctrl) = ws_apt.borrow().upgrade() {
+                        ctrl.prompt_and_enable_banyux_apt_repo();
                     }
                 }),
                 Rc::new(move |user_scope| {
@@ -1040,6 +1046,25 @@ impl AppHubController {
                 for (title, kind, mutation) in planned {
                     let _ = ctrl.enqueue_mutation(title, kind, mutation);
                 }
+                ctrl.navigate_to(AppPage::Queue);
+            },
+        );
+    }
+
+    fn prompt_and_enable_banyux_apt_repo(self: &Rc<Self>) {
+        let ctrl = self.clone();
+        show_confirm_modal(
+            &self.window,
+            "Enable Official BANYUX APT Repository",
+            "Add the signed Official BANYUX APT Repository (https://muktiaji13.github.io/banyux-apt-repo stable main) to /etc/apt/sources.list.d/banyux.list and refresh APT package metadata? (PolicyKit authentication required)",
+            "Enable APT Repo",
+            false,
+            move || {
+                let _ = ctrl.enqueue_mutation(
+                    "Configure Official BANYUX APT Repository".to_string(),
+                    BackendKind::Apt,
+                    BackendMutation::ConfigureBanyuxAptRepo,
+                );
                 ctrl.navigate_to(AppPage::Queue);
             },
         );

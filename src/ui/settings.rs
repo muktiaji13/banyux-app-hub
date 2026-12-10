@@ -11,6 +11,7 @@ use std::rc::Rc;
 pub struct SettingsView {
     pub root: gtk4::ScrolledWindow,
     backends_box: gtk4::Box,
+    banyux_apt_banner: gtk4::Box,
     flathub_banner: gtk4::Box,
     source_pref_drop: gtk4::DropDown,
     theme_drop: gtk4::DropDown,
@@ -22,6 +23,7 @@ impl SettingsView {
     pub fn new(
         initial: &AppSettings,
         on_save_settings: Rc<dyn Fn(AppSettings)>,
+        on_enable_banyux_apt_repo: Rc<dyn Fn()>,
         on_enable_flathub: Rc<dyn Fn(bool)>,
         on_refresh_remote_catalog: Rc<dyn Fn(String)>,
         on_clear_cache: Rc<dyn Fn()>,
@@ -47,6 +49,26 @@ impl SettingsView {
         bk_card.append(&bk_title);
         bk_card.append(&backends_box);
 
+        // Explicit Opt-In Official BANYUX APT Repository Setup Banner (Debian/Ubuntu/BANYUX OS)
+        let banyux_apt_banner = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        banyux_apt_banner.add_css_class("banyux-update-banner");
+        banyux_apt_banner.set_visible(false);
+        let apt_desc = gtk4::Label::new(Some(
+            "Official BANYUX APT Repository (https://muktiaji13.github.io/banyux-apt-repo) is not configured in /etc/apt/sources.list.d yet. Enable it to install and receive signed APT updates for all BANYUX applications.",
+        ));
+        apt_desc.set_xalign(0.0);
+        apt_desc.set_wrap(true);
+        banyux_apt_banner.append(&apt_desc);
+
+        let apt_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        let apt_enable_btn =
+            gtk4::Button::with_label("Enable Official BANYUX APT Repo (System-Wide - Polkit)");
+        apt_enable_btn.add_css_class("banyux-primary-btn");
+        apt_enable_btn.connect_clicked(move |_| on_enable_banyux_apt_repo());
+        apt_btns.append(&apt_enable_btn);
+        banyux_apt_banner.append(&apt_btns);
+        bk_card.append(&banyux_apt_banner);
+
         // Explicit Opt-In Flathub Remote Setup Banner
         let flathub_banner = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         flathub_banner.add_css_class("banyux-update-banner");
@@ -59,12 +81,12 @@ impl SettingsView {
         flathub_banner.append(&fh_desc);
 
         let fh_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-        let fh_user_btn = gtk4::Button::with_label("Enable Flathub (Current User — No Root)");
+        let fh_user_btn = gtk4::Button::with_label("Enable Flathub (Current User - No Root)");
         fh_user_btn.add_css_class("banyux-primary-btn");
         let cb_u = on_enable_flathub.clone();
         fh_user_btn.connect_clicked(move |_| cb_u(true));
 
-        let fh_sys_btn = gtk4::Button::with_label("Enable Flathub (System-Wide — Polkit)");
+        let fh_sys_btn = gtk4::Button::with_label("Enable Flathub (System-Wide - Polkit)");
         let cb_s = on_enable_flathub;
         fh_sys_btn.connect_clicked(move |_| cb_s(false));
         fh_btns.append(&fh_user_btn);
@@ -204,6 +226,7 @@ impl SettingsView {
         Self {
             root,
             backends_box,
+            banyux_apt_banner,
             flathub_banner,
             source_pref_drop,
             theme_drop,
@@ -220,12 +243,13 @@ impl SettingsView {
             &self.catalog_url_entry,
         );
         clear_box(&self.backends_box);
+        let mut banyux_apt_missing = false;
         let mut flathub_missing = false;
 
         for st in statuses {
             let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
             let name_lbl = gtk4::Label::new(Some(st.backend.display_label()));
-            name_lbl.set_width_chars(12);
+            name_lbl.set_width_chars(16);
             name_lbl.set_xalign(0.0);
             row.append(&name_lbl);
 
@@ -240,6 +264,11 @@ impl SettingsView {
                 sl.add_css_class("banyux-muted");
                 row.append(&sl);
 
+                if st.backend == BackendKind::Apt
+                    && !st.configured_sources.iter().any(|s| s == "banyux-apt-repo")
+                {
+                    banyux_apt_missing = true;
+                }
                 if st.backend == BackendKind::Flatpak
                     && !st.configured_sources.iter().any(|s| s == "flathub")
                 {
@@ -251,6 +280,7 @@ impl SettingsView {
             self.backends_box.append(&row);
         }
 
+        self.banyux_apt_banner.set_visible(banyux_apt_missing);
         self.flathub_banner.set_visible(flathub_missing);
     }
 }

@@ -3,6 +3,7 @@
 
 pub mod apt;
 pub mod backend;
+pub mod banyux;
 pub mod flatpak;
 pub mod manager;
 pub mod model;

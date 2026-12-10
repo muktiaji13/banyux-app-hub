@@ -43,7 +43,8 @@ impl SearchView {
         ));
         controls.append(&entry);
 
-        let source_model = gtk4::StringList::new(&["All Sources", "APT", "Flatpak", "Pacman"]);
+        let source_model =
+            gtk4::StringList::new(&["All Sources", "APT", "Flatpak", "Pacman", "BANYUX Official"]);
         let source_drop = gtk4::DropDown::new(Some(source_model), gtk4::Expression::NONE);
         controls.append(&source_drop);
 
@@ -165,6 +166,7 @@ impl SearchView {
             1 => Some(BackendKind::Apt),
             2 => Some(BackendKind::Flatpak),
             3 => Some(BackendKind::Pacman),
+            4 => Some(BackendKind::Banyux),
             _ => None,
         };
         let hits = engine.search(&SearchFilter {

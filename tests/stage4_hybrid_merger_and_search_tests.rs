@@ -31,6 +31,7 @@ fn sample_pkg(
             BackendKind::Apt => "noble-universe".to_string(),
             BackendKind::Flatpak => "flathub".to_string(),
             BackendKind::Pacman => "extra".to_string(),
+            BackendKind::Banyux => "banyux-official".to_string(),
         },
         license: Some("GPL-3.0-or-later".to_string()),
         homepage: Some("https://mukutist.my.id".to_string()),
@@ -239,4 +240,92 @@ fn desktop_filter_hides_libraries_by_default_and_7_tier_ranking_is_deterministic
         elapsed_us < 15_000,
         "In-memory search across 500+ entries took {elapsed_us} us"
     );
+}
+
+#[test]
+fn official_banyux_ecosystem_apps_merge_across_apt_and_banyux_official_channels() {
+    use banyux_app_hub::package::backend::PackageBackend;
+    use banyux_app_hub::package::banyux::{
+        is_newer_semver, BanyuxReleaseBackend, OFFICIAL_BANYUX_APPS,
+    };
+    use banyux_app_hub::security::authorization::{parse_helper_argv, HelperSubcommand};
+
+    assert_eq!(OFFICIAL_BANYUX_APPS.len(), 8);
+    assert!(is_newer_semver("0.1.0", "0.1.1"));
+    assert!(!is_newer_semver("0.1.1", "0.1.1"));
+    assert!(!is_newer_semver("0.2.1", "0.1.9"));
+    assert_eq!(
+        parse_helper_argv(&["apt-enable-banyux-repo".to_string()]).unwrap(),
+        HelperSubcommand::AptConfigureBanyuxRepo
+    );
+
+    let catalog = bundled_catalog().expect("valid bundled catalog");
+    for spec in OFFICIAL_BANYUX_APPS {
+        assert!(
+            catalog.apps.iter().any(|a| a.id == spec.app_id),
+            "bundled catalog must include {}",
+            spec.app_id
+        );
+    }
+
+    let tmp_cache =
+        std::env::temp_dir().join(format!("banyux_ah_official_test_{}", std::process::id()));
+    let banyux_bk = BanyuxReleaseBackend::new_host(tmp_cache.clone());
+    let banyux_idx = banyux_bk.load_index().expect("banyux official index");
+    assert_eq!(banyux_idx.packages.len(), 8);
+
+    // 1. On Arch / hosts without BANYUX APT repo, BANYUX Official becomes the active primary source
+    let merged_official = merge_catalog_and_backends(
+        &catalog,
+        std::slice::from_ref(&banyux_idx),
+        SourcePreference::OfficialNativeFirst,
+    );
+    let flow = merged_official
+        .iter()
+        .find(|e| e.id == "org.banyux.Flow")
+        .expect("org.banyux.Flow merged");
+    let flow_def = &flow.sources[flow.default_source_idx.expect("flow default source")];
+    assert_eq!(flow_def.backend, BackendKind::Banyux);
+    assert_eq!(flow_def.package_id, "banyux-flow");
+
+    // 2. When neither source is installed yet on Debian/Ubuntu/BANYUX OS with BANYUX APT repo enabled,
+    // APT (score 300) takes priority over BANYUX Official (score 280)
+    let banyux_uninstalled_idx = BackendIndex {
+        backend: Some(BackendKind::Banyux),
+        configured_sources: vec!["banyux-official".to_string()],
+        packages: vec![sample_pkg(
+            BackendKind::Banyux,
+            "banyux-flow",
+            Some("org.banyux.Flow"),
+            "BANYUX Flow",
+            "Native Linux visual workflow platform",
+            PackageKind::DesktopApp,
+            OriginNote::None,
+        )],
+    };
+    let apt_idx = BackendIndex {
+        backend: Some(BackendKind::Apt),
+        configured_sources: vec!["banyux-apt-repo".to_string()],
+        packages: vec![sample_pkg(
+            BackendKind::Apt,
+            "banyux-flow",
+            Some("org.banyux.Flow"),
+            "BANYUX Flow",
+            "Native Linux visual workflow platform",
+            PackageKind::DesktopApp,
+            OriginNote::None,
+        )],
+    };
+    let merged_apt = merge_catalog_and_backends(
+        &catalog,
+        &[apt_idx, banyux_uninstalled_idx],
+        SourcePreference::OfficialNativeFirst,
+    );
+    let flow_apt = merged_apt
+        .iter()
+        .find(|e| e.id == "org.banyux.Flow")
+        .expect("org.banyux.Flow merged with APT");
+    let flow_apt_def = &flow_apt.sources[flow_apt.default_source_idx.expect("flow apt default")];
+    assert_eq!(flow_apt_def.backend, BackendKind::Apt);
+    let _ = std::fs::remove_dir_all(&tmp_cache);
 }
