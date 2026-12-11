@@ -363,7 +363,10 @@ fn main() {
     let settings_store = SettingsStore::new(tmp.join("cfg"));
     let cache_dir = tmp.join("cache");
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(format!("{APP_ID}.Stage6Test"))
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
     app.register(gtk4::gio::Cancellable::NONE)
         .expect("register GApplication so startup signal fires cleanly");
     let backends: Vec<Arc<dyn PackageBackend>> = vec![

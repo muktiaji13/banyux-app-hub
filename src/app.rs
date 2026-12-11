@@ -176,6 +176,9 @@ pub fn active_idle_timer_count() -> usize {
 }
 
 pub fn run_gui(initial_page: AppPage) -> i32 {
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        std::env::set_var("GSK_RENDERER", "cairo");
+    }
     if adw::init().is_err() {
         eprintln!("Error: Failed to initialize GTK4 / libadwaita display.");
         return 1;
@@ -218,6 +221,7 @@ pub fn run_gui(initial_page: AppPage) -> i32 {
             requested_page.unwrap_or(initial_page),
         ) {
             Ok(shell) => {
+                shell.window().maximize();
                 shell.window().present();
                 *held_cmdline.borrow_mut() = Some(shell);
                 0

@@ -46,6 +46,12 @@ install -Dm0755 "${HELPER_BIN}" "${PREFIX}/libexec/banyux-apphub-helper"
 install -Dm0644 "${REPO_ROOT}/catalog/apps.json" "${PREFIX}/share/banyux-app-hub/catalog/apps.json"
 install -Dm0644 "${REPO_ROOT}/packaging/polkit/org.banyux.AppHub.policy" "${PREFIX}/share/polkit-1/actions/org.banyux.AppHub.policy"
 install -Dm0644 "${REPO_ROOT}/data/org.banyux.AppHub.desktop" "${PREFIX}/share/applications/org.banyux.AppHub.desktop"
+if [[ "${PREFIX}" != "/usr" && "${PREFIX}" != */usr ]]; then
+    sed -i "s|^Exec=banyux-app-hub|Exec=${PREFIX}/bin/banyux-app-hub|g" \
+        "${PREFIX}/share/applications/org.banyux.AppHub.desktop"
+    sed -i "s|^TryExec=banyux-app-hub|TryExec=${PREFIX}/bin/banyux-app-hub|g" \
+        "${PREFIX}/share/applications/org.banyux.AppHub.desktop"
+fi
 install -Dm0644 "${REPO_ROOT}/data/icons/hicolor/scalable/apps/org.banyux.AppHub.svg" "${PREFIX}/share/icons/hicolor/scalable/apps/org.banyux.AppHub.svg"
 
 for sz in 16 24 32 48 64 128 256 512; do
