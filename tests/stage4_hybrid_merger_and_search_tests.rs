@@ -250,7 +250,7 @@ fn official_banyux_ecosystem_apps_merge_across_apt_and_banyux_official_channels(
     };
     use banyux_app_hub::security::authorization::{parse_helper_argv, HelperSubcommand};
 
-    assert_eq!(OFFICIAL_BANYUX_APPS.len(), 8);
+    assert_eq!(OFFICIAL_BANYUX_APPS.len(), 9);
     assert!(is_newer_semver("0.1.0", "0.1.1"));
     assert!(!is_newer_semver("0.1.1", "0.1.1"));
     assert!(!is_newer_semver("0.2.1", "0.1.9"));
@@ -272,7 +272,7 @@ fn official_banyux_ecosystem_apps_merge_across_apt_and_banyux_official_channels(
         std::env::temp_dir().join(format!("banyux_ah_official_test_{}", std::process::id()));
     let banyux_bk = BanyuxReleaseBackend::new_host(tmp_cache.clone());
     let banyux_idx = banyux_bk.load_index().expect("banyux official index");
-    assert_eq!(banyux_idx.packages.len(), 8);
+    assert_eq!(banyux_idx.packages.len(), 9);
 
     // 1. On Arch / hosts without BANYUX APT repo, BANYUX Official becomes the active primary source
     let merged_official = merge_catalog_and_backends(
@@ -328,4 +328,50 @@ fn official_banyux_ecosystem_apps_merge_across_apt_and_banyux_official_channels(
     let flow_apt_def = &flow_apt.sources[flow_apt.default_source_idx.expect("flow apt default")];
     assert_eq!(flow_apt_def.backend, BackendKind::Apt);
     let _ = std::fs::remove_dir_all(&tmp_cache);
+}
+
+#[test]
+fn banyux_tar_extraction_rejects_symlinks_and_spec_lists_rust_browser() {
+    use banyux_app_hub::package::banyux::{extract_tar_gz_safely, OFFICIAL_BANYUX_APPS};
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    assert!(OFFICIAL_BANYUX_APPS
+        .iter()
+        .any(|s| s.package_id == "banyux-rust-browser"));
+    let remote = OFFICIAL_BANYUX_APPS
+        .iter()
+        .find(|s| s.package_id == "banyux-desktop-remote")
+        .expect("banyux-desktop-remote spec");
+    assert!(remote.binary_names.contains(&"banyux-remote-host"));
+
+    let tmp = std::env::temp_dir().join(format!("banyux_ah_tar_sec_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let tgz_path = tmp.join("evil-symlink.tar.gz");
+    {
+        let file = std::fs::File::create(&tgz_path).unwrap();
+        let gz = GzEncoder::new(file, Compression::default());
+        let mut builder = tar::Builder::new(gz);
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        header.set_mode(0o777);
+        header.set_cksum();
+        builder
+            .append_link(&mut header, "evil_link", "/etc/passwd")
+            .unwrap();
+        let gz_inner = builder.into_inner().unwrap();
+        let mut f_inner = gz_inner.finish().unwrap();
+        f_inner.flush().unwrap();
+    }
+
+    let extract_dst = tmp.join("out");
+    let err = extract_tar_gz_safely(&tgz_path, &extract_dst).unwrap_err();
+    assert!(
+        matches!(err, banyux_app_hub::error::AppHubError::UnsafePath(_)),
+        "expected UnsafePath for symlinked tar entry, got: {err}"
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
 }

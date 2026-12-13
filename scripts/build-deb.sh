@@ -57,8 +57,8 @@ Section: admin
 Priority: optional
 Architecture: amd64
 Installed-Size: ${INSTALLED_KB}
-Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5), pkexec | policykit-1, apt, librsvg2-common
-Recommends: flatpak, curl, desktop-file-utils
+Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5), pkexec | policykit-1, apt, curl, ca-certificates, librsvg2-common
+Recommends: flatpak, desktop-file-utils
 Maintainer: Mukutist <banyux-dev@mukutist.my.id>
 Homepage: https://mukutist.my.id
 Description: Lightweight native GTK4 + libadwaita application store for BANYUX OS

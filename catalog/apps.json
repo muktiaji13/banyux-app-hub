@@ -83,6 +83,26 @@
       "compatibility_notes": "Official BANYUX OS native application. Available via BANYUX APT Repository and BANYUX Official Releases."
     },
     {
+      "id": "org.banyux.RustBrowser",
+      "name": "BANYUX Rust Browser (Beta)",
+      "summary": "Lightweight native Rust desktop browser powered by GTK4 and WebKitGTK",
+      "description": "Fast, lightweight native Linux browser written in Rust with GTK4, WebKitGTK 6.0, isolated profiles, custom dark UI, and low memory overhead.",
+      "developer": "BANYUX Project",
+      "categories": ["Browser", "Internet"],
+      "icon": "org.banyux.RustBrowser",
+      "screenshots": [],
+      "homepage": "https://github.com/muktiaji13/banyux-rust-browser",
+      "license": "GPL-3.0-or-later",
+      "sources": [
+        { "backend": "apt", "package_id": "banyux-rust-browser" },
+        { "backend": "banyux", "package_id": "banyux-rust-browser" }
+      ],
+      "featured": true,
+      "recommended": true,
+      "verified_metadata": true,
+      "compatibility_notes": "Official BANYUX OS native application (Beta). Available via BANYUX APT Repository and BANYUX Official Releases."
+    },
+    {
       "id": "org.banyux.ControlCenter",
       "name": "BANYUX Control Center",
       "summary": "Centralized system settings, hardware diagnostics, and performance tuner",

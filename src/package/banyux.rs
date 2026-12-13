@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -80,6 +80,17 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         fallback_version: "0.1.0",
     },
     OfficialBanyuxAppSpec {
+        package_id: "banyux-rust-browser",
+        app_id: "org.banyux.RustBrowser",
+        display_name: "BANYUX Rust Browser (Beta)",
+        summary: "Lightweight native Rust desktop browser powered by GTK4 and WebKitGTK",
+        description: "Fast, lightweight native Linux browser written in Rust with GTK4, WebKitGTK 6.0, isolated profiles, custom dark UI, and low memory overhead.",
+        github_repo: "muktiaji13/banyux-rust-browser",
+        binary_names: &["banyux-rust-browser"],
+        categories: &["Browser", "Internet"],
+        fallback_version: "0.1.0",
+    },
+    OfficialBanyuxAppSpec {
         package_id: "banyux-control-center",
         app_id: "org.banyux.ControlCenter",
         display_name: "BANYUX Control Center",
@@ -108,7 +119,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         summary: "Encrypted low-latency Linux desktop and Android remote control",
         description: "Secure peer-to-peer remote desktop and input sharing suite for BANYUX OS and Linux with mutual fingerprint pairing and Android companion support.",
         github_repo: "muktiaji13/banyux-desktop-remote",
-        binary_names: &["banyux-remote-gtk", "banyux-remote"],
+        binary_names: &["banyux-remote-gtk", "banyux-remote", "banyux-remote-host"],
         categories: &["Internet", "Utilities", "System Tools"],
         fallback_version: "0.1.1",
     },
@@ -357,18 +368,40 @@ impl BanyuxReleaseBackend {
                 entry.version, spec.github_repo
             ))
         })?;
-        let tarball_name = entry
-            .tarball_name
-            .as_deref()
-            .unwrap_or("release-linux-x86_64.tar.gz");
+        let tarball_name = Path::new(
+            entry
+                .tarball_name
+                .as_deref()
+                .unwrap_or("release-linux-x86_64.tar.gz"),
+        )
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .unwrap_or("release-linux-x86_64.tar.gz");
 
-        let staging_dir = env::temp_dir().join(format!(
+        let staging_parent = self.cache_dir.join("staging");
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(&staging_parent)
+            .map_err(|e| AppHubError::Io(format!("Failed to create staging parent: {e}")))?;
+        let staging_dir = staging_parent.join(format!(
             "banyux-apphub-stage-{}-{}",
             spec.package_id,
             std::process::id()
         ));
-        let _ = fs::remove_dir_all(&staging_dir);
-        fs::create_dir_all(&staging_dir)
+        if let Ok(meta) = fs::symlink_metadata(&staging_dir) {
+            if meta.file_type().is_symlink() {
+                return Err(AppHubError::UnsafePath(format!(
+                    "Refusing symlinked staging directory {}",
+                    staging_dir.display()
+                )));
+            }
+            let _ = fs::remove_dir_all(&staging_dir);
+        }
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&staging_dir)
             .map_err(|e| AppHubError::Io(format!("Failed to create staging dir: {e}")))?;
 
         let archive_path = staging_dir.join(tarball_name);
@@ -381,11 +414,16 @@ impl BanyuxReleaseBackend {
 
         let dl_status = Command::new("curl")
             .args([
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
                 "-fL",
                 "--retry",
                 "3",
                 "-o",
                 &archive_path.to_string_lossy(),
+                "--",
                 tarball_url,
             ])
             .stdin(Stdio::null())
@@ -398,25 +436,52 @@ impl BanyuxReleaseBackend {
             )));
         }
 
-        // Verify SHA-256 when SHA256SUMS is attached to the release
-        if let Some(ref sums_url) = entry.sha256sums_url {
-            if let Ok(out) = Command::new("curl")
-                .args(["-fsSL", "--max-time", "15", sums_url])
-                .output()
-            {
-                if out.status.success() {
-                    let sums_txt = String::from_utf8_lossy(&out.stdout);
-                    if let Some(expected) = find_expected_sha256(&sums_txt, tarball_name) {
-                        let actual = compute_file_sha256(&archive_path)?;
-                        if actual != expected {
-                            let _ = fs::remove_dir_all(&staging_dir);
-                            return Err(AppHubError::Io(format!(
-                                "SHA-256 mismatch for {tarball_name}: expected {expected}, got {actual}"
-                            )));
-                        }
-                    }
-                }
-            }
+        // Fail closed unless SHA256SUMS is present, downloadable, and matches archive digest
+        let sums_url = entry.sha256sums_url.as_deref().ok_or_else(|| {
+            let _ = fs::remove_dir_all(&staging_dir);
+            AppHubError::NetworkError(format!(
+                "Release v{} of {} is missing SHA256SUMS verification manifest",
+                entry.version, spec.github_repo
+            ))
+        })?;
+        let sums_out = Command::new("curl")
+            .args([
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "-fsSL",
+                "--max-time",
+                "15",
+                "--",
+                sums_url,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| {
+                let _ = fs::remove_dir_all(&staging_dir);
+                AppHubError::NetworkError(format!("Failed to download SHA256SUMS: {e}"))
+            })?;
+        if !sums_out.status.success() {
+            let _ = fs::remove_dir_all(&staging_dir);
+            return Err(AppHubError::NetworkError(format!(
+                "SHA256SUMS download failed for {} v{}",
+                spec.github_repo, entry.version
+            )));
+        }
+        let sums_txt = String::from_utf8_lossy(&sums_out.stdout);
+        let expected = find_expected_sha256(&sums_txt, tarball_name).ok_or_else(|| {
+            let _ = fs::remove_dir_all(&staging_dir);
+            AppHubError::Io(format!(
+                "No SHA-256 entry matching {tarball_name} inside release SHA256SUMS"
+            ))
+        })?;
+        let actual = compute_file_sha256(&archive_path)?;
+        if actual != expected {
+            let _ = fs::remove_dir_all(&staging_dir);
+            return Err(AppHubError::Io(format!(
+                "SHA-256 mismatch for {tarball_name}: expected {expected}, got {actual}"
+            )));
         }
 
         cancel.disallow_cancel();
@@ -466,6 +531,16 @@ impl BanyuxReleaseBackend {
             .join(format!("{}.desktop", spec.app_id));
         if desktop.exists() && fs::remove_file(&desktop).is_ok() {
             removed.push(desktop.display().to_string());
+        }
+        let app_share = local.join("share").join(spec.package_id);
+        if app_share.is_dir() {
+            let _ = fs::remove_dir_all(&app_share);
+            removed.push(app_share.display().to_string());
+        }
+        let app_lib = local.join("lib").join(spec.package_id);
+        if app_lib.is_dir() {
+            let _ = fs::remove_dir_all(&app_lib);
+            removed.push(app_lib.display().to_string());
         }
         Ok(MutationOutcome {
             summary: format!("Removed user-local installation of {}.", spec.display_name),
@@ -610,7 +685,7 @@ fn which_in_path(bin: &str) -> Option<PathBuf> {
     None
 }
 
-fn detect_installed_banyux_binary(spec: &OfficialBanyuxAppSpec) -> Option<(String, bool)> {
+pub fn detect_installed_banyux_binary(spec: &OfficialBanyuxAppSpec) -> Option<(String, bool)> {
     let mut search_candidates: Vec<(PathBuf, bool)> = Vec::new();
     if let Ok(home) = env::var("HOME") {
         let local_bin = PathBuf::from(home).join(".local/bin");
@@ -626,9 +701,13 @@ fn detect_installed_banyux_binary(spec: &OfficialBanyuxAppSpec) -> Option<(Strin
         }
     }
 
+    let mut first_existing: Option<bool> = None;
     for (path, is_user) in search_candidates {
         if !path.is_file() {
             continue;
+        }
+        if first_existing.is_none() {
+            first_existing = Some(is_user);
         }
         if let Ok(out) = Command::new(&path)
             .arg("--version")
@@ -636,15 +715,18 @@ fn detect_installed_banyux_binary(spec: &OfficialBanyuxAppSpec) -> Option<(Strin
             .output()
         {
             if out.status.success() {
-                let txt = String::from_utf8_lossy(&out.stdout);
-                if let Some(ver) = extract_semver_token(&txt) {
+                let stdout_txt = String::from_utf8_lossy(&out.stdout);
+                if let Some(ver) = extract_semver_token(&stdout_txt) {
+                    return Some((ver, is_user));
+                }
+                let stderr_txt = String::from_utf8_lossy(&out.stderr);
+                if let Some(ver) = extract_semver_token(&stderr_txt) {
                     return Some((ver, is_user));
                 }
             }
         }
-        return Some((spec.fallback_version.to_string(), is_user));
     }
-    None
+    first_existing.map(|is_user| (spec.fallback_version.to_string(), is_user))
 }
 
 fn extract_semver_token(raw: &str) -> Option<String> {
@@ -715,7 +797,15 @@ fn compute_file_sha256(path: &Path) -> Result<String, AppHubError> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn extract_tar_gz_safely(archive_path: &Path, dst_dir: &Path) -> Result<(), AppHubError> {
+pub fn extract_tar_gz_safely(archive_path: &Path, dst_dir: &Path) -> Result<(), AppHubError> {
+    if let Ok(meta) = fs::symlink_metadata(dst_dir) {
+        if meta.file_type().is_symlink() {
+            return Err(AppHubError::UnsafePath(format!(
+                "Refusing symlinked extract directory: {}",
+                dst_dir.display()
+            )));
+        }
+    }
     fs::create_dir_all(dst_dir)
         .map_err(|e| AppHubError::Io(format!("Cannot create extract dir: {e}")))?;
     let f = fs::File::open(archive_path)
@@ -728,10 +818,27 @@ fn extract_tar_gz_safely(archive_path: &Path, dst_dir: &Path) -> Result<(), AppH
     for entry_res in entries {
         let mut entry =
             entry_res.map_err(|e| AppHubError::Io(format!("Corrupt tar entry: {e}")))?;
+        let entry_type = entry.header().entry_type();
+        if matches!(
+            entry_type,
+            tar::EntryType::XHeader | tar::EntryType::XGlobalHeader
+        ) {
+            continue;
+        }
         let rel = entry
             .path()
             .map_err(|e| AppHubError::Io(format!("Invalid entry path: {e}")))?
             .into_owned();
+        if !matches!(
+            entry_type,
+            tar::EntryType::Regular | tar::EntryType::Directory
+        ) {
+            return Err(AppHubError::UnsafePath(format!(
+                "Blocked non-regular tar entry {:?}: {}",
+                entry_type,
+                rel.display()
+            )));
+        }
         if rel.is_absolute()
             || rel
                 .components()
@@ -865,6 +972,12 @@ pub fn install_extracted_bundle_to_prefix(
         }
     }
 
+    let precomp_src = bundle_root.join("resources/workflows/precompiled");
+    if precomp_src.is_dir() {
+        let precomp_dst = prefix.join("lib").join(spec.package_id).join("precompiled");
+        copy_tree_preserving_modes(&precomp_src, &precomp_dst, &mut installed_logs)?;
+    }
+
     let _ = Command::new("update-desktop-database")
         .arg(&app_dir)
         .stdin(Stdio::null())
@@ -931,6 +1044,12 @@ fn copy_tree_preserving_modes(
         let Ok(ft) = ent.file_type() else {
             continue;
         };
+        if ft.is_symlink() {
+            return Err(AppHubError::UnsafePath(format!(
+                "Refusing symlink inside bundle: {}",
+                sp.display()
+            )));
+        }
         if ft.is_dir() {
             copy_tree_preserving_modes(&sp, &dp, logs)?;
         } else if ft.is_file() {

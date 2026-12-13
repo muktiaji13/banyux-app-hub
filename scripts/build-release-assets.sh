@@ -31,6 +31,7 @@ build_clean_binaries() {
     local cargo_home="${CARGO_HOME:-${home_dir}/.cargo}"
     local rustup_home="${RUSTUP_HOME:-${home_dir}/.rustup}"
     export CARGO_BUILD_JOBS=1
+    unset CARGO_ENCODED_RUSTFLAGS
     local remap="--remap-path-prefix=${home_dir}=~ --remap-path-prefix=${cargo_home}=~/.cargo --remap-path-prefix=${rustup_home}=~/.rustup --remap-path-prefix=${REPO_ROOT}=."
 
     # 1. Build privileged helper strictly WITHOUT GTK4/libadwaita features
@@ -45,7 +46,19 @@ build_clean_binaries() {
 is_clean_elf() {
     local f="$1"
     [[ -f "${f}" ]] || return 1
-    ! strings "${f}" 2>/dev/null | grep -q "/home/"
+    if { strings "${f}" 2>/dev/null || true; } | grep -Fq "/home/"; then
+        return 1
+    fi
+    return 0
+}
+
+sources_newer_than() {
+    local bin="$1"
+    [[ -f "${bin}" ]] || return 0
+    if { find "${REPO_ROOT}/src" "${REPO_ROOT}/catalog" "${REPO_ROOT}/Cargo.toml" -newer "${bin}" 2>/dev/null || true; } | grep -q .; then
+        return 0
+    fi
+    return 1
 }
 
 GUI_BIN="${REPO_ROOT}/target/release/banyux-app-hub"
@@ -54,7 +67,9 @@ HELPER_BIN="${REPO_ROOT}/target/release/banyux-apphub-helper"
 if [[ "${FORCE_BUILD}" -eq 1 ]] \
     || ! is_clean_elf "${GUI_BIN}" \
     || ! is_clean_elf "${HELPER_BIN}" \
-    || readelf -d "${HELPER_BIN}" 2>/dev/null | grep -qE "libgtk-4|libadwaita"; then
+    || sources_newer_than "${GUI_BIN}" \
+    || sources_newer_than "${HELPER_BIN}" \
+    || { readelf -d "${HELPER_BIN}" 2>/dev/null || true; } | grep -qE "libgtk-4|libadwaita"; then
     build_clean_binaries
 fi
 

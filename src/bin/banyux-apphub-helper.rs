@@ -151,26 +151,43 @@ fn main() -> ExitCode {
             let list_path = "/etc/apt/sources.list.d/banyux.list";
             let _ = std::fs::create_dir_all("/usr/share/keyrings");
             let _ = std::fs::create_dir_all("/etc/apt/sources.list.d");
+            if let Ok(meta) = std::fs::symlink_metadata(keyring_path) {
+                if meta.file_type().is_symlink() {
+                    return Err(format!("Refusing symlinked keyring path: {keyring_path}"));
+                }
+            }
+            if let Ok(meta) = std::fs::symlink_metadata(list_path) {
+                if meta.file_type().is_symlink() {
+                    return Err(format!("Refusing symlinked APT list path: {list_path}"));
+                }
+            }
+            let tmp_keyring = format!("{keyring_path}.tmp.{}", std::process::id());
+            let _ = std::fs::remove_file(&tmp_keyring);
             let key_ok = std::process::Command::new("/usr/bin/curl")
                 .args([
                     "-fsSL",
                     "--max-time",
                     "20",
                     "-o",
-                    keyring_path,
+                    &tmp_keyring,
                     &format!("{repo_url}/banyux-archive-keyring.gpg"),
                 ])
                 .status()
                 .is_ok_and(|s| s.success());
-            let entry = if key_ok
-                && Path::new(keyring_path)
-                    .metadata()
-                    .is_ok_and(|m| m.len() > 0)
-            {
-                format!("deb [arch=amd64 signed-by={keyring_path}] {repo_url} stable main\n")
-            } else {
-                format!("deb [arch=amd64 trusted=yes] {repo_url} stable main\n")
-            };
+            let key_non_empty = key_ok
+                && std::fs::symlink_metadata(&tmp_keyring)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file() && m.len() > 0);
+            if !key_non_empty {
+                let _ = std::fs::remove_file(&tmp_keyring);
+                return Err(
+                    "Failed to download official BANYUX archive GPG keyring; refusing insecure trusted=yes APT configuration."
+                        .to_string(),
+                );
+            }
+            std::fs::rename(&tmp_keyring, keyring_path)
+                .map_err(|e| format!("Failed installing {keyring_path}: {e}"))?;
+            let entry =
+                format!("deb [arch=amd64 signed-by={keyring_path}] {repo_url} stable main\n");
             std::fs::write(list_path, entry.as_bytes())
                 .map_err(|e| format!("Failed to write {list_path}: {e}"))?;
             run_subprocess(
