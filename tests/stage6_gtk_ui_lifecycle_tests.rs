@@ -263,6 +263,8 @@ fn find_log_expander(root: &gtk4::Widget) -> Option<gtk4::Expander> {
 }
 
 struct SlowAsyncGuiBackend {
+    allow_index_finish: Arc<AtomicBool>,
+    index_finished: Arc<AtomicBool>,
     list_updates_calls: Arc<AtomicUsize>,
     in_commit_gate: Arc<AtomicBool>,
     release_job: Arc<AtomicBool>,
@@ -284,7 +286,11 @@ impl PackageBackend for SlowAsyncGuiBackend {
         }
     }
     fn load_index(&self) -> Result<BackendIndex, AppHubError> {
-        std::thread::sleep(Duration::from_millis(220));
+        let gate_deadline = Instant::now() + Duration::from_secs(3);
+        while !self.allow_index_finish.load(Ordering::SeqCst) && Instant::now() < gate_deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.index_finished.store(true, Ordering::SeqCst);
         Ok(BackendIndex {
             backend: Some(BackendKind::Flatpak),
             packages: vec![PackageRecord {
@@ -351,6 +357,98 @@ impl PackageBackend for SlowAsyncGuiBackend {
         Ok(MutationOutcome {
             summary: "Installed VLC".to_string(),
             log_lines: vec!["Done".to_string()],
+        })
+    }
+}
+
+struct LongSourcesVmFixtureBackend;
+
+impl PackageBackend for LongSourcesVmFixtureBackend {
+    fn kind(&self) -> BackendKind {
+        BackendKind::Apt
+    }
+    fn is_available(&self) -> bool {
+        true
+    }
+    fn status_summary(&self) -> BackendStatus {
+        let mut sources = Vec::new();
+        for suite in [
+            "noble",
+            "noble-updates",
+            "noble-backports",
+            "noble-security",
+            "noble-proposed",
+        ] {
+            for comp in ["main", "universe", "restricted", "multiverse", "partner"] {
+                sources.push(format!("archive.ubuntu.com_ubuntu_dists_{suite}_{comp}"));
+            }
+        }
+        BackendStatus {
+            backend: BackendKind::Apt,
+            available: true,
+            configured_sources: sources,
+            requires_setup_note: None,
+        }
+    }
+    fn load_index(&self) -> Result<BackendIndex, AppHubError> {
+        let long_summary = "Extremely long multi-clause description for a Debian/Ubuntu/BANYUX OS package that previously forced GTK4 Stack width expansion beyond a 1024px VM monitor screen".repeat(2);
+        let long_repo = "https://archive.ubuntu.com/ubuntu/dists/noble-updates/universe/binary-amd64/Packages.xz".to_string();
+        Ok(BackendIndex {
+            backend: Some(BackendKind::Apt),
+            packages: vec![PackageRecord {
+                backend: BackendKind::Apt,
+                package_id: "ubuntu-very-long-package-identifier-for-vm-layout-check".to_string(),
+                app_id: Some("org.videolan.VLC".to_string()),
+                display_name: "Very Long Application Title For VM Display Regression Check"
+                    .to_string(),
+                summary: long_summary.clone(),
+                description: long_summary,
+                version: "1.2.3+dfsg1-0ubuntu0.24.04.99".to_string(),
+                repository: long_repo,
+                license: Some("GPL-3.0-or-later".to_string()),
+                homepage: Some(
+                    "https://example.banyux.org/very/long/path/that/must/wrap/cleanly/inside/vm/windows/without/forcing/min/width".to_string(),
+                ),
+                developer: Some("BANYUX QA Lab".to_string()),
+                categories: vec!["Multimedia".to_string()],
+                icon_name: Some("vlc".to_string()),
+                icon_path: None,
+                screenshots: vec![
+                    "https://cdn.example.org/screenshots/very/long/screenshot/url/1920x1080.png"
+                        .to_string(),
+                ],
+                download_size_bytes: Some(12_345_678),
+                installed_size_bytes: Some(45_678_901),
+                dependencies: Vec::new(),
+                kind: PackageKind::DesktopApp,
+                origin_note: OriginNote::None,
+                install_state: InstallState::UpdateAvailable {
+                    installed: "1.2.2+dfsg1-0ubuntu0.24.04.1".to_string(),
+                    available: "1.2.3+dfsg1-0ubuntu0.24.04.99".to_string(),
+                },
+                user_scope: false,
+            }],
+            configured_sources: self.status_summary().configured_sources,
+        })
+    }
+    fn list_installed(&self) -> Result<Vec<PackageRecord>, AppHubError> {
+        Ok(Vec::new())
+    }
+    fn list_updates(&self) -> Result<Vec<PackageUpdate>, AppHubError> {
+        Ok(Vec::new())
+    }
+    fn get_details(&self, _package_id: &str) -> Result<Option<PackageDetails>, AppHubError> {
+        Ok(None)
+    }
+    fn execute_mutation(
+        &self,
+        _op: BackendMutation,
+        _cancel: &CancelToken,
+        _progress: &mut dyn FnMut(ProgressUpdate),
+    ) -> Result<MutationOutcome, AppHubError> {
+        Ok(MutationOutcome {
+            summary: "No-op".to_string(),
+            log_lines: Vec::new(),
         })
     }
 }
@@ -448,15 +546,18 @@ fn main() {
     //       and must NOT invoke Flatpak network list_updates() automatically on startup.
     // - C3: QueueView must keep persistent Cancel GtkButton and GtkExpander widgets across 40ms ticks.
     // - I9: Closing the window during a non-cancellable commit must be blocked until commit finishes.
+    let allow_index_finish = Arc::new(AtomicBool::new(false));
+    let index_finished = Arc::new(AtomicBool::new(false));
     let list_updates_calls = Arc::new(AtomicUsize::new(0));
     let in_commit_gate = Arc::new(AtomicBool::new(false));
     let release_job = Arc::new(AtomicBool::new(false));
     let slow_bk: Vec<Arc<dyn PackageBackend>> = vec![Arc::new(SlowAsyncGuiBackend {
+        allow_index_finish: allow_index_finish.clone(),
+        index_finished: index_finished.clone(),
         list_updates_calls: list_updates_calls.clone(),
         in_commit_gate: in_commit_gate.clone(),
         release_job: release_job.clone(),
     })];
-    let t_build = Instant::now();
     let ctrl2 = AppHubShell::build_with_backends(
         &app,
         slow_bk,
@@ -465,13 +566,17 @@ fn main() {
         AppPage::Queue,
     )
     .expect("construct non-blocking AppHubShell");
-    let build_elapsed = t_build.elapsed();
     assert!(
-        build_elapsed < Duration::from_millis(140),
-        "C4: build_with_backends blocked main thread for {build_elapsed:?} (expected off-thread async index load)"
+        !index_finished.load(Ordering::SeqCst),
+        "C4: build_with_backends blocked main thread waiting for SlowAsyncGuiBackend::load_index()"
     );
+    allow_index_finish.store(true, Ordering::SeqCst);
     ctrl2.window().present();
-    pump_gtk_for(Duration::from_millis(320));
+    pump_gtk_for(Duration::from_millis(200));
+    assert!(
+        index_finished.load(Ordering::SeqCst),
+        "C4: background load_index worker did not finish after release"
+    );
     assert_eq!(
         list_updates_calls.load(Ordering::SeqCst),
         0,
@@ -528,6 +633,47 @@ fn main() {
     ctrl2.window().close();
     pump_gtk_for(Duration::from_millis(30));
 
+    // Regression VM-Display: 25 long Ubuntu APT sources + long package strings must NEVER
+    // balloon the window's minimum width past a 1024px/800px VM screen (which blocks maximize!).
+    let vm_bk: Vec<Arc<dyn PackageBackend>> = vec![Arc::new(LongSourcesVmFixtureBackend)];
+    let ctrl3 = AppHubShell::build_with_backends(
+        &app,
+        vm_bk,
+        SettingsStore::new(tmp.join("cfg3")),
+        tmp.join("cache3"),
+        AppPage::Home,
+    )
+    .expect("construct VM-width regression shell");
+    ctrl3.window().present();
+    pump_gtk_for(Duration::from_millis(150));
+    assert!(
+        ctrl3.window().is_resizable(),
+        "App Hub window must remain resizable for WM maximize/fullscreen"
+    );
+    assert!(ctrl3.open_app_details("org.videolan.VLC"));
+    for page in [
+        AppPage::Home,
+        AppPage::Search,
+        AppPage::Categories,
+        AppPage::Installed,
+        AppPage::Updates,
+        AppPage::Queue,
+        AppPage::Settings,
+        AppPage::AppDetails,
+    ] {
+        ctrl3.navigate_to(page);
+        pump_gtk_for(Duration::from_millis(20));
+        let (min_w, _nat_w, _, _) = ctrl3.window().measure(gtk4::Orientation::Horizontal, -1);
+        assert!(
+            min_w <= 720,
+            "Page {:?} forced window minimum width {min_w}px (> 720px), overflowing VM displays and blocking maximize!",
+            page
+        );
+    }
+    ctrl3.shutdown();
+    ctrl3.window().close();
+    pump_gtk_for(Duration::from_millis(30));
+
     let _ = fs::remove_dir_all(&tmp);
-    println!("stage6_gtk_ui_lifecycle_tests: ALL 8 VIEWS & QUEUE LIFECYCLE PASSED");
+    println!("stage6_gtk_ui_lifecycle_tests: ALL 8 VIEWS, VM-WIDTH & QUEUE LIFECYCLE PASSED");
 }

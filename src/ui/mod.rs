@@ -245,12 +245,23 @@ impl AppHubShell {
             .collect();
         let (op_manager, op_rx) = OperationManager::spawn(backends.clone());
 
+        let (def_w, def_h) = gtk4::gdk::Display::default()
+            .and_then(|d| d.monitors().item(0))
+            .and_downcast::<gtk4::gdk::Monitor>()
+            .map(|m| {
+                let g = m.geometry();
+                (g.width().clamp(720, 1140), g.height().clamp(480, 740))
+            })
+            .unwrap_or((1024, 680));
+
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title(APP_NAME)
-            .default_width(1140)
-            .default_height(740)
+            .default_width(def_w)
+            .default_height(def_h)
+            .resizable(true)
             .build();
+        window.set_size_request(640, 440);
         window.add_css_class("banyux-apphub-window");
         apply_theme_mode(&window, initial_settings.theme);
 
@@ -418,10 +429,11 @@ impl AppHubShell {
             )
         };
 
-        // Persistent 220px BANYUX Left Sidebar + Stack Layout
+        // Persistent 196px BANYUX Left Sidebar + Non-Homogeneous Stack Layout
         let outer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        sidebar.set_width_request(220);
+        sidebar.set_width_request(196);
+        sidebar.set_hexpand(false);
         sidebar.add_css_class("banyux-sidebar");
 
         let brand_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
@@ -464,6 +476,8 @@ impl AppHubShell {
         }
 
         let stack = gtk4::Stack::new();
+        stack.set_hhomogeneous(false);
+        stack.set_vhomogeneous(false);
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         stack.add_css_class("banyux-canvas");
@@ -482,6 +496,45 @@ impl AppHubShell {
         let right_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         right_col.set_hexpand(true);
         let header_bar = adw::HeaderBar::new();
+        header_bar.set_show_end_title_buttons(true);
+        header_bar.set_show_start_title_buttons(false);
+        let header_title_lbl = gtk4::Label::new(Some(APP_NAME));
+        header_title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        header_title_lbl.add_css_class("title");
+        header_bar.set_title_widget(Some(&header_title_lbl));
+
+        let fullscreen_btn = gtk4::Button::from_icon_name("view-fullscreen-symbolic");
+        fullscreen_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
+        {
+            let win_fs = window.clone();
+            fullscreen_btn.connect_clicked(move |_| {
+                if win_fs.is_fullscreen() {
+                    win_fs.unfullscreen();
+                } else {
+                    win_fs.fullscreen();
+                }
+            });
+        }
+        header_bar.pack_end(&fullscreen_btn);
+
+        {
+            let win_key_target = window.clone();
+            let key_ctrl = gtk4::EventControllerKey::new();
+            key_ctrl.connect_key_pressed(move |_, key, _, _| {
+                if key == gtk4::gdk::Key::F11 {
+                    if win_key_target.is_fullscreen() {
+                        win_key_target.unfullscreen();
+                    } else {
+                        win_key_target.fullscreen();
+                    }
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            });
+            window.add_controller(key_ctrl);
+        }
+
         right_col.append(&header_bar);
         right_col.append(&stack);
 

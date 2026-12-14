@@ -60,6 +60,8 @@ impl AppDetailsView {
         let title_lbl = gtk4::Label::new(Some("Application"));
         title_lbl.add_css_class("banyux-section-title");
         title_lbl.set_xalign(0.0);
+        title_lbl.set_wrap(true);
+        title_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         let verified_badge = make_badge("✓ Verified Metadata", "banyux-badge-verified");
         verified_badge.set_tooltip_text(Some(
             "BANYUX verified this application's metadata and package source mapping.",
@@ -72,6 +74,7 @@ impl AppDetailsView {
         let summary_lbl = gtk4::Label::new(Some(""));
         summary_lbl.set_xalign(0.0);
         summary_lbl.set_wrap(true);
+        summary_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         summary_lbl.add_css_class("banyux-muted");
         hero_info.append(&summary_lbl);
 
@@ -81,7 +84,13 @@ impl AppDetailsView {
             gtk4::DropDown::new(Some(gtk4::StringList::new(&[])), gtk4::Expression::NONE);
         src_ctrl_row.append(&src_lbl);
         src_ctrl_row.append(&source_drop);
-        hero_info.append(&src_ctrl_row);
+        let src_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&src_ctrl_row)
+            .build();
+        hero_info.append(&src_scroll);
 
         let snap_warn_lbl = gtk4::Label::new(Some(
             "⚠ Warning: This Ubuntu APT package is a transitional wrapper that installs snapd & the Snap package.",
@@ -117,6 +126,7 @@ impl AppDetailsView {
         let desc_lbl = gtk4::Label::new(Some(""));
         desc_lbl.set_xalign(0.0);
         desc_lbl.set_wrap(true);
+        desc_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         desc_lbl.set_selectable(true);
         desc_card.append(&desc_hdr);
         desc_card.append(&desc_lbl);
@@ -146,6 +156,7 @@ impl AppDetailsView {
 
         let root = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&col)
             .build();
@@ -272,12 +283,19 @@ impl AppDetailsView {
             .sources
             .iter()
             .map(|s| {
-                format!(
-                    "{} — {} ({})",
-                    s.backend.display_label(),
-                    s.package_id,
-                    s.repository
-                )
+                let pkg_short = if s.package_id.chars().count() > 40 {
+                    let prefix: String = s.package_id.chars().take(37).collect();
+                    format!("{prefix}...")
+                } else {
+                    s.package_id.clone()
+                };
+                let repo_short = if s.repository.chars().count() > 28 {
+                    let prefix: String = s.repository.chars().take(25).collect();
+                    format!("{prefix}...")
+                } else {
+                    s.repository.clone()
+                };
+                format!("{} - {pkg_short} ({repo_short})", s.backend.display_label())
             })
             .collect();
         let str_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
@@ -292,12 +310,15 @@ impl AppDetailsView {
             let none_lbl =
                 gtk4::Label::new(Some("No screenshots bundled offline for this application."));
             none_lbl.set_xalign(0.0);
+            none_lbl.set_wrap(true);
             none_lbl.add_css_class("banyux-muted");
             self.screenshots_box.append(&none_lbl);
         } else {
             for url in &entry.screenshots {
                 let row = gtk4::Label::new(Some(&format!("Preview URL (lazy): {url}")));
                 row.set_xalign(0.0);
+                row.set_hexpand(true);
+                row.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
                 row.set_selectable(true);
                 row.add_css_class("banyux-muted");
                 self.screenshots_box.append(&row);
@@ -399,12 +420,15 @@ fn update_source_dependent_widgets(
     for (k, v) in fields {
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
         let kl = gtk4::Label::new(Some(&format!("{k}:")));
-        kl.set_width_chars(22);
+        kl.set_width_chars(18);
         kl.set_xalign(0.0);
         kl.add_css_class("banyux-muted");
         let vl = gtk4::Label::new(Some(v));
         vl.set_xalign(0.0);
+        vl.set_hexpand(true);
         vl.set_wrap(true);
+        vl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        vl.set_max_width_chars(56);
         vl.set_selectable(true);
         row.append(&kl);
         row.append(&vl);

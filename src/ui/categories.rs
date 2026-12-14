@@ -47,12 +47,14 @@ impl CategoriesView {
 
         let header_label = gtk4::Label::new(Some("Category: Internet"));
         header_label.set_xalign(0.0);
+        header_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         header_label.add_css_class("banyux-section-title");
         root.append(&header_label);
 
         let results_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&results_box)
             .build();

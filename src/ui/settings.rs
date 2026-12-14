@@ -61,8 +61,7 @@ impl SettingsView {
         banyux_apt_banner.append(&apt_desc);
 
         let apt_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-        let apt_enable_btn =
-            gtk4::Button::with_label("Enable Official BANYUX APT Repo (System-Wide - Polkit)");
+        let apt_enable_btn = gtk4::Button::with_label("Enable BANYUX APT Repo (Polkit)");
         apt_enable_btn.add_css_class("banyux-primary-btn");
         apt_enable_btn.connect_clicked(move |_| on_enable_banyux_apt_repo());
         apt_btns.append(&apt_enable_btn);
@@ -81,17 +80,23 @@ impl SettingsView {
         flathub_banner.append(&fh_desc);
 
         let fh_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-        let fh_user_btn = gtk4::Button::with_label("Enable Flathub (Current User - No Root)");
+        let fh_user_btn = gtk4::Button::with_label("Enable Flathub (User, No Root)");
         fh_user_btn.add_css_class("banyux-primary-btn");
         let cb_u = on_enable_flathub.clone();
         fh_user_btn.connect_clicked(move |_| cb_u(true));
 
-        let fh_sys_btn = gtk4::Button::with_label("Enable Flathub (System-Wide - Polkit)");
+        let fh_sys_btn = gtk4::Button::with_label("Enable Flathub (System, Polkit)");
         let cb_s = on_enable_flathub;
         fh_sys_btn.connect_clicked(move |_| cb_s(false));
         fh_btns.append(&fh_user_btn);
         fh_btns.append(&fh_sys_btn);
-        flathub_banner.append(&fh_btns);
+        let fh_btns_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&fh_btns)
+            .build();
+        flathub_banner.append(&fh_btns_scroll);
         bk_card.append(&flathub_banner);
         col.append(&bk_card);
 
@@ -107,10 +112,12 @@ impl SettingsView {
         let src_lbl = gtk4::Label::new(Some("Default Source Priority:"));
         src_lbl.set_hexpand(true);
         src_lbl.set_xalign(0.0);
+        src_lbl.set_wrap(true);
+        src_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         let source_pref_drop = gtk4::DropDown::new(
             Some(gtk4::StringList::new(&[
-                "Official OS Repository First (Recommended)",
-                "Trusted Flatpak Remote First",
+                "Official Repo First",
+                "Trusted Flatpak First",
             ])),
             gtk4::Expression::NONE,
         );
@@ -126,6 +133,8 @@ impl SettingsView {
         let theme_lbl = gtk4::Label::new(Some("Appearance Theme:"));
         theme_lbl.set_hexpand(true);
         theme_lbl.set_xalign(0.0);
+        theme_lbl.set_wrap(true);
+        theme_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         let theme_drop = gtk4::DropDown::new(
             Some(gtk4::StringList::new(&[
                 "System Default",
@@ -147,6 +156,8 @@ impl SettingsView {
         let all_lbl = gtk4::Label::new(Some("Show CLI, Libraries & System Packages in Search:"));
         all_lbl.set_hexpand(true);
         all_lbl.set_xalign(0.0);
+        all_lbl.set_wrap(true);
+        all_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         let show_all_switch = gtk4::Switch::new();
         show_all_switch.set_active(initial.show_all_packages);
         all_row.append(&all_lbl);
@@ -157,6 +168,8 @@ impl SettingsView {
             "Optional Public Static Catalog HTTPS URL (leave blank for offline bundled catalog):",
         ));
         url_lbl.set_xalign(0.0);
+        url_lbl.set_wrap(true);
+        url_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         url_lbl.add_css_class("banyux-muted");
         pref_card.append(&url_lbl);
 
@@ -213,6 +226,7 @@ impl SettingsView {
 
         let root = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&col)
             .build();
@@ -255,12 +269,33 @@ impl SettingsView {
 
             if st.available {
                 row.append(&make_badge("Active", "banyux-badge-verified"));
-                let srcs = if st.configured_sources.is_empty() {
-                    "No repositories/remotes configured".to_string()
+                let (srcs, full_tooltip) = if st.configured_sources.is_empty() {
+                    ("No repositories/remotes configured".to_string(), None)
+                } else if st.configured_sources.len() > 4 {
+                    let preview = st.configured_sources[..4].join(", ");
+                    let extra = st.configured_sources.len() - 4;
+                    (
+                        format!("Sources: {preview} (+{extra} more)"),
+                        Some(format!(
+                            "Configured sources:\n{}",
+                            st.configured_sources.join("\n")
+                        )),
+                    )
                 } else {
-                    format!("Sources: {}", st.configured_sources.join(", "))
+                    (
+                        format!("Sources: {}", st.configured_sources.join(", ")),
+                        None,
+                    )
                 };
                 let sl = gtk4::Label::new(Some(&srcs));
+                sl.set_xalign(0.0);
+                sl.set_hexpand(true);
+                sl.set_wrap(true);
+                sl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+                sl.set_max_width_chars(52);
+                if let Some(tip) = full_tooltip {
+                    sl.set_tooltip_text(Some(&tip));
+                }
                 sl.add_css_class("banyux-muted");
                 row.append(&sl);
 

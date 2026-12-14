@@ -44,6 +44,7 @@ impl HomeView {
         let updates_label = gtk4::Label::new(Some("Updates available"));
         updates_label.set_hexpand(true);
         updates_label.set_xalign(0.0);
+        updates_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         let view_upd_btn = gtk4::Button::with_label("View Updates");
         view_upd_btn.connect_clicked(move |_| {
             on_open_updates();
@@ -99,6 +100,7 @@ impl HomeView {
 
         let root = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&content)
             .build();

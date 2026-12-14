@@ -58,6 +58,7 @@ impl QueueView {
 
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&list_box)
             .build();
@@ -95,6 +96,7 @@ impl QueueView {
         let tl = gtk4::Label::new(Some(&snap.title));
         tl.set_hexpand(true);
         tl.set_xalign(0.0);
+        tl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         tl.add_css_class("banyux-section-title");
         top.append(&tl);
         top.append(&make_badge(snap.backend.display_label(), "banyux-badge"));
@@ -121,12 +123,14 @@ impl QueueView {
         let message_lbl = gtk4::Label::new(Some(&snap.message));
         message_lbl.set_xalign(0.0);
         message_lbl.set_wrap(true);
+        message_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         message_lbl.add_css_class("banyux-muted");
         card.append(&message_lbl);
 
         let error_lbl = gtk4::Label::new(None);
         error_lbl.set_xalign(0.0);
         error_lbl.set_wrap(true);
+        error_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         error_lbl.set_selectable(true);
         error_lbl.add_css_class("banyux-badge-warn");
         error_lbl.set_visible(false);
@@ -136,6 +140,7 @@ impl QueueView {
         let log_lbl = gtk4::Label::new(None);
         log_lbl.set_xalign(0.0);
         log_lbl.set_wrap(true);
+        log_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         log_lbl.set_selectable(true);
         log_expander.set_child(Some(&log_lbl));
         log_expander.set_visible(false);

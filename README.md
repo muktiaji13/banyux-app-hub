@@ -1,6 +1,6 @@
 # BANYUX App Hub (`org.banyux.AppHub`)
 
-Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package Manager Frontend (`v0.1.2`) for **BANYUX OS** (Ubuntu 24.04 LTS base), **Ubuntu/Debian**, and **Arch Linux** workstations. It combines BANYUX's curated catalog (`catalog/apps.json`) with live **APT**, **Flatpak**, and official **Pacman** repositories while keeping the OS package managers as the sole source of truth (`0` private servers, `0` background daemons).
+Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package Manager Frontend (`v0.1.3`) for **BANYUX OS** (Ubuntu 24.04 LTS base), **Ubuntu/Debian**, and **Arch Linux** workstations. It combines BANYUX's curated catalog (`catalog/apps.json`) with live **APT**, **Flatpak**, and official **Pacman** repositories while keeping the OS package managers as the sole source of truth (`0` private servers, `0` background daemons).
 
 ---
 
@@ -34,7 +34,7 @@ Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package
 # 📦 TUTORIAL PASANG & CARA PAKAI
 
 Download file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji13/banyux-app-hub/releases/latest)**:
-- **`banyux-app-hub_0.1.2_amd64.deb`** -> BANYUX OS / Ubuntu 24.04 / Debian / Linux Mint
+- **`banyux-app-hub_0.1.3_amd64.deb`** -> BANYUX OS / Ubuntu 24.04 / Debian / Linux Mint
 - **`install.sh`** atau **`banyux-app-hub-linux-amd64.tar.gz`** -> Arch Linux / Fedora / semua distro `x86_64`
 
 ### 1. Cara Pasang
@@ -42,7 +42,7 @@ Download file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji
 - **Cara A: Pakai File `.deb` (BANYUX OS / Ubuntu 24.04 / Debian / Mint, Direkomendasikan)**
   ```bash
   sudo apt update
-  sudo apt install -y ./banyux-app-hub_0.1.2_amd64.deb
+  sudo apt install -y ./banyux-app-hub_0.1.3_amd64.deb
   ```
 
 - **Cara B: Pakai Script `install.sh` Otomatis 1-Baris dari GitHub Release (Arch Linux / Ubuntu / Semua Distro `x86_64`)**
@@ -55,7 +55,7 @@ Download file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji
 - **Cara C: Pakai Bundle `.tar.gz` Portable**
   ```bash
   tar -xzf banyux-app-hub-linux-amd64.tar.gz
-  cd banyux-app-hub-0.1.2-linux-amd64
+  cd banyux-app-hub-0.1.3-linux-amd64
   sudo ./install.sh          # Pasang lengkap ke /usr (beserta Polkit helper)
   # atau tanpa sudo (khusus browse & Flatpak --user):
   ./install.sh --user        # Pasang ke ~/.local

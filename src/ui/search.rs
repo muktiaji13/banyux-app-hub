@@ -38,6 +38,7 @@ impl SearchView {
         let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
         let entry = gtk4::SearchEntry::new();
         entry.set_hexpand(true);
+        entry.set_width_chars(12);
         entry.set_placeholder_text(Some(
             "Search by app name, package ID, description, or category…",
         ));
@@ -57,10 +58,17 @@ impl SearchView {
         ));
         controls.append(&all_lbl);
         controls.append(&all_pkgs_switch);
-        root.append(&controls);
+        let controls_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&controls)
+            .build();
+        root.append(&controls_scroll);
 
         let count_label = gtk4::Label::new(Some("Type a query or browse packages"));
         count_label.set_xalign(0.0);
+        count_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         count_label.add_css_class("banyux-muted");
         root.append(&count_label);
 
@@ -74,6 +82,7 @@ impl SearchView {
 
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&scroll_inner)
             .build();

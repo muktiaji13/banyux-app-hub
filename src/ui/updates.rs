@@ -29,6 +29,7 @@ impl UpdatesView {
         let summary_lbl = gtk4::Label::new(Some("Available Package Updates"));
         summary_lbl.set_hexpand(true);
         summary_lbl.set_xalign(0.0);
+        summary_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         summary_lbl.add_css_class("banyux-section-title");
         top_bar.append(&summary_lbl);
 
@@ -45,6 +46,7 @@ impl UpdatesView {
         let list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&list_box)
             .build();
@@ -94,18 +96,28 @@ impl UpdatesView {
 
             let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             let nl = gtk4::Label::new(Some(&upd.display_name));
+            nl.set_xalign(0.0);
+            nl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            nl.set_max_width_chars(34);
             nl.add_css_class("banyux-section-title");
             top.append(&nl);
             top.append(&make_badge(upd.backend.display_label(), "banyux-badge"));
-            top.append(&make_badge(&upd.repository, "banyux-badge"));
+            let repo_badge = make_badge(&upd.repository, "banyux-badge");
+            repo_badge.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+            repo_badge.set_max_width_chars(24);
+            repo_badge.set_tooltip_text(Some(&upd.repository));
+            top.append(&repo_badge);
             col.append(&top);
 
             let ver_txt = format!(
-                "{} :  {}  →  {}",
+                "{} :  {}  ->  {}",
                 upd.package_id, upd.installed_version, upd.available_version
             );
             let vl = gtk4::Label::new(Some(&ver_txt));
             vl.set_xalign(0.0);
+            vl.set_hexpand(true);
+            vl.set_single_line_mode(true);
+            vl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             vl.add_css_class("banyux-muted");
             col.append(&vl);
             card.append(&col);

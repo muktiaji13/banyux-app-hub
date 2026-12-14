@@ -33,6 +33,7 @@ impl InstalledView {
         let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
         let search_entry = gtk4::SearchEntry::new();
         search_entry.set_hexpand(true);
+        search_entry.set_width_chars(12);
         search_entry.set_placeholder_text(Some("Filter installed applications…"));
         bar.append(&search_entry);
 
@@ -60,7 +61,13 @@ impl InstalledView {
         show_system_switch.set_valign(gtk4::Align::Center);
         bar.append(&sys_lbl);
         bar.append(&show_system_switch);
-        root.append(&bar);
+        let bar_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&bar)
+            .build();
+        root.append(&bar_scroll);
 
         let header_lbl = gtk4::Label::new(Some("Installed Desktop Applications"));
         header_lbl.set_xalign(0.0);
@@ -70,6 +77,7 @@ impl InstalledView {
         let list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
             .vexpand(true)
             .child(&list_box)
             .build();
@@ -189,16 +197,25 @@ impl InstalledView {
             info.set_hexpand(true);
             let title_line = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             let nl = gtk4::Label::new(Some(&entry.name));
+            nl.set_xalign(0.0);
+            nl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            nl.set_max_width_chars(36);
             nl.add_css_class("banyux-section-title");
             title_line.append(&nl);
             title_line.append(&make_badge(src.backend.display_label(), "banyux-badge"));
             if let Some(ver) = src.install_state.installed_version() {
-                title_line.append(&make_badge(ver, "banyux-badge-verified"));
+                let vb = make_badge(ver, "banyux-badge-verified");
+                vb.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+                vb.set_max_width_chars(18);
+                title_line.append(&vb);
             }
             info.append(&title_line);
 
             let sub = gtk4::Label::new(Some(&format!("{} • {}", src.package_id, entry.summary)));
             sub.set_xalign(0.0);
+            sub.set_hexpand(true);
+            sub.set_single_line_mode(true);
+            sub.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             sub.add_css_class("banyux-muted");
             info.append(&sub);
             row.append(&info);

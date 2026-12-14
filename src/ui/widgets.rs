@@ -75,6 +75,7 @@ pub fn build_app_summary_card(
     let name_lbl = gtk4::Label::new(Some(&entry.name));
     name_lbl.set_xalign(0.0);
     name_lbl.set_ellipsize(EllipsizeMode::End);
+    name_lbl.set_max_width_chars(36);
     name_lbl.add_css_class("banyux-section-title");
     title_row.append(&name_lbl);
 
@@ -93,6 +94,7 @@ pub fn build_app_summary_card(
     let sum_lbl = gtk4::Label::new(Some(&entry.summary));
     sum_lbl.set_xalign(0.0);
     sum_lbl.set_ellipsize(EllipsizeMode::End);
+    sum_lbl.set_max_width_chars(72);
     sum_lbl.add_css_class("banyux-muted");
     text_col.append(&sum_lbl);
 
@@ -154,6 +156,7 @@ pub fn show_confirm_modal(
     let body_lbl = gtk4::Label::new(Some(body));
     body_lbl.set_xalign(0.0);
     body_lbl.set_wrap(true);
+    body_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     root.append(&body_lbl);
 
     let btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
