@@ -1,4 +1,4 @@
-# BANYUX App Hub v0.1.0: End-User Installation Guide
+# BANYUX App Hub v0.1.2: End-User Installation Guide
 
 # ⚠️ REQUIREMENTS (WAJIB ADA SEBELUM PASANG!)
 
@@ -34,7 +34,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ```bash
 sudo apt update
-sudo apt install -y ./banyux-app-hub_0.1.0_amd64.deb
+sudo apt install -y ./banyux-app-hub_0.1.2_amd64.deb
 ```
 
 ### Cara B: Script `install.sh` Otomatis (Arch Linux / Ubuntu / Fedora)
@@ -49,7 +49,7 @@ sudo ./install.sh
 
 ```bash
 tar -xzf banyux-app-hub-linux-amd64.tar.gz
-cd banyux-app-hub-0.1.0-linux-amd64
+cd banyux-app-hub-0.1.2-linux-amd64
 sudo ./install.sh
 ```
 

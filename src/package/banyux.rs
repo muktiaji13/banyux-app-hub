@@ -44,7 +44,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-flow",
         binary_names: &["banyux-flow"],
         categories: &["Development", "Productivity", "Utilities"],
-        fallback_version: "0.1.0",
+        fallback_version: "0.1.1",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-terminal",
@@ -55,7 +55,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-terminal",
         binary_names: &["banyux-terminal"],
         categories: &["System Tools", "Development", "Utilities"],
-        fallback_version: "0.1.0",
+        fallback_version: "0.1.2",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-files",
@@ -66,7 +66,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-file-manager",
         binary_names: &["banyux-files"],
         categories: &["File Management", "System Tools", "Utilities"],
-        fallback_version: "0.1.0",
+        fallback_version: "0.1.1",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-browser",
@@ -77,7 +77,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-browser",
         binary_names: &["banyux-browser"],
         categories: &["Browser", "Internet"],
-        fallback_version: "0.1.0",
+        fallback_version: "0.1.1",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-rust-browser",
@@ -88,7 +88,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-rust-browser",
         binary_names: &["banyux-rust-browser"],
         categories: &["Browser", "Internet"],
-        fallback_version: "0.1.0",
+        fallback_version: "0.1.1",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-control-center",
@@ -99,7 +99,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-control-center",
         binary_names: &["banyux-control-center"],
         categories: &["System Tools", "Utilities"],
-        fallback_version: "0.2.1",
+        fallback_version: "0.2.2",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-quick-action",
@@ -110,7 +110,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-quick-action",
         binary_names: &["banyux-quick-action"],
         categories: &["Productivity", "Utilities"],
-        fallback_version: "0.1.1",
+        fallback_version: "0.1.2",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-desktop-remote",
@@ -121,7 +121,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-desktop-remote",
         binary_names: &["banyux-remote-gtk", "banyux-remote", "banyux-remote-host"],
         categories: &["Internet", "Utilities", "System Tools"],
-        fallback_version: "0.1.1",
+        fallback_version: "0.1.2",
     },
     OfficialBanyuxAppSpec {
         package_id: "banyux-app-hub",
@@ -132,7 +132,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-app-hub",
         binary_names: &["banyux-app-hub"],
         categories: &["System Tools", "Utilities"],
-        fallback_version: "0.1.1",
+        fallback_version: "0.1.2",
     },
 ];
 

@@ -1,6 +1,6 @@
 # Maintainer: Mukutist <banyux-dev@mukutist.my.id>
 pkgname=banyux-app-hub
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Lightweight native GTK4 + libadwaita Linux application store for BANYUX OS and Arch Linux"
 arch=('x86_64' 'aarch64')
