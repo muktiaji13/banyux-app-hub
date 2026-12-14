@@ -45,6 +45,7 @@ impl QueueView {
 
         let header_lbl = gtk4::Label::new(Some("Operation Queue"));
         header_lbl.set_xalign(0.0);
+        header_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         header_lbl.add_css_class("banyux-section-title");
         root.append(&header_lbl);
 
@@ -57,7 +58,7 @@ impl QueueView {
         list_box.append(&empty_page);
 
         let scroller = gtk4::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_width(false)
             .vexpand(true)
             .child(&list_box)

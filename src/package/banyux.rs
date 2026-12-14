@@ -132,7 +132,7 @@ pub const OFFICIAL_BANYUX_APPS: &[OfficialBanyuxAppSpec] = &[
         github_repo: "muktiaji13/banyux-app-hub",
         binary_names: &["banyux-app-hub"],
         categories: &["System Tools", "Utilities"],
-        fallback_version: "0.1.3",
+        fallback_version: "0.1.4",
     },
 ];
 

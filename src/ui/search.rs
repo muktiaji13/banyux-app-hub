@@ -81,7 +81,7 @@ impl SearchView {
         scroll_inner.append(&load_more_btn);
 
         let scroller = gtk4::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_width(false)
             .vexpand(true)
             .child(&scroll_inner)

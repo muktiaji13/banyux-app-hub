@@ -58,6 +58,7 @@ impl SettingsView {
         ));
         apt_desc.set_xalign(0.0);
         apt_desc.set_wrap(true);
+        apt_desc.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         banyux_apt_banner.append(&apt_desc);
 
         let apt_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
@@ -65,7 +66,13 @@ impl SettingsView {
         apt_enable_btn.add_css_class("banyux-primary-btn");
         apt_enable_btn.connect_clicked(move |_| on_enable_banyux_apt_repo());
         apt_btns.append(&apt_enable_btn);
-        banyux_apt_banner.append(&apt_btns);
+        let apt_btns_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&apt_btns)
+            .build();
+        banyux_apt_banner.append(&apt_btns_scroll);
         bk_card.append(&banyux_apt_banner);
 
         // Explicit Opt-In Flathub Remote Setup Banner
@@ -77,6 +84,7 @@ impl SettingsView {
         ));
         fh_desc.set_xalign(0.0);
         fh_desc.set_wrap(true);
+        fh_desc.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         flathub_banner.append(&fh_desc);
 
         let fh_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
@@ -176,6 +184,7 @@ impl SettingsView {
         let url_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
         let catalog_url_entry = gtk4::Entry::new();
         catalog_url_entry.set_hexpand(true);
+        catalog_url_entry.set_width_chars(12);
         catalog_url_entry.set_placeholder_text(Some(
             "https://raw.githubusercontent.com/<org>/<repo>/main/catalog/apps.json",
         ));
@@ -221,11 +230,17 @@ impl SettingsView {
         }
         action_row.append(&clear_btn);
         action_row.append(&save_btn);
-        pref_card.append(&action_row);
+        let action_scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Never)
+            .propagate_natural_width(false)
+            .child(&action_row)
+            .build();
+        pref_card.append(&action_scroll);
         col.append(&pref_card);
 
         let root = gtk4::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_width(false)
             .vexpand(true)
             .child(&col)
@@ -263,7 +278,8 @@ impl SettingsView {
         for st in statuses {
             let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
             let name_lbl = gtk4::Label::new(Some(st.backend.display_label()));
-            name_lbl.set_width_chars(16);
+            name_lbl.set_width_chars(12);
+            name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             name_lbl.set_xalign(0.0);
             row.append(&name_lbl);
 

@@ -45,7 +45,7 @@ impl UpdatesView {
 
         let list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
         let scroller = gtk4::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
             .propagate_natural_width(false)
             .vexpand(true)
             .child(&list_box)
