@@ -1,6 +1,6 @@
 # BANYUX App Hub Roadmap
 
-- **Stage 0–7 (Completed in v0.1.0):**
+- **Stage 0-7 (Completed in v0.1.0):**
   - Schema-validated curated catalog (`26` audited open-source apps across all 14 categories) + optional HTTPS static JSON catalog refresh.
   - `AptBackend` (with Ubuntu 24.04 Snap-wrapper detection & `APT::Status-Fd` progress), `FlatpakBackend` (streaming `appstream.xml.gz`, local icon resolution & explicit Flathub opt-in), and official `PacmanBackend` (anti-partial-upgrade policy).
   - Stateless zero-GTK Polkit helper (`/usr/libexec/banyux-apphub-helper`) + serialized phase-safe `OperationManager`.

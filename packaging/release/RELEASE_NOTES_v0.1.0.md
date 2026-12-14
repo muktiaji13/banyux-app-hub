@@ -8,7 +8,7 @@
 | **1** | **GTK 4 (`>= 4.10`) & libadwaita (`>= 1.5`)** | **WAJIB** | Runtime UI utama (`libgtk-4-1`, `libadwaita-1-0`, `librsvg2-common` di Ubuntu/BANYUX; `gtk4`, `libadwaita`, `librsvg` di Arch). |
 | **2** | **PolicyKit (`polkit` / `pkexec`) + Desktop Auth Agent** | **WAJIB** | Untuk dialog password aman saat menginstal/menghapus paket sistem (`APT`/`Pacman`) tanpa background daemon. |
 | **3** | **Package Manager OS (`apt` atau `pacman`)** | **WAJIB** | *Source of truth* paket native sistem. |
-| **4** | **Flatpak (`flatpak`) & `curl`** | **Sangat Disarankan** | Dukungan aplikasi desktop Flathub lintas-distro & unduhan otomatis `install.sh`. |
+| **4** | **Flatpak (`flatpak`) & `curl`** | **Sangat Disarankan** | Dukungan aplikasi desktop Flathub lintas-distro & download otomatis `install.sh`. |
 
 - **BANYUX OS / Ubuntu 24.04 LTS / Debian 13+ / Mint 22** *(otomatis terpasang jika pakai `.deb`)*:
   ```bash

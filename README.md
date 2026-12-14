@@ -1,6 +1,6 @@
 # BANYUX App Hub (`org.banyux.AppHub`)
 
-Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package Manager Frontend (`v0.1.0`) for **BANYUX OS** (Ubuntu 24.04 LTS base), **Ubuntu/Debian**, and **Arch Linux** workstations—uniting BANYUX's verified curated catalog (`catalog/apps.json`) with live **APT**, **Flatpak**, and official **Pacman** repositories while keeping the OS package managers as the sole source of truth (`0` private servers, `0` background daemons).
+Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package Manager Frontend (`v0.1.0`) for **BANYUX OS** (Ubuntu 24.04 LTS base), **Ubuntu/Debian**, and **Arch Linux** workstations. It combines BANYUX's curated catalog (`catalog/apps.json`) with live **APT**, **Flatpak**, and official **Pacman** repositories while keeping the OS package managers as the sole source of truth (`0` private servers, `0` background daemons).
 
 ---
 
@@ -15,7 +15,7 @@ Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package
 | **2** | **PolicyKit (`polkit` / `pkexec`) + Desktop Auth Agent** | **WAJIB** | Otorisasi password GUI aman tanpa daemon untuk `/usr/libexec/banyux-apphub-helper` saat install/hapus paket sistem (`APT`/`Pacman`). *(Jika pakai WM minimal seperti Hyprland/i3/Sway, pastikan agen seperti `polkit-gnome`, `polkit-kde-agent`, atau `lxqt-policykit` aktif!)*. |
 | **3** | **Package Manager OS (`apt` di BANYUX/Ubuntu, atau `pacman` di Arch)** | **WAJIB** | *Source of truth* paket native sistem (terdeteksi otomatis sesuai distro). |
 | **4** | **Flatpak (`flatpak`)** | **Sangat Disarankan** | Untuk instalasi aplikasi desktop lintas-distro dari Flathub *(Flathub tidak pernah ditambahkan diam-diam; diaktifkan lewat persetujuan user di tab Settings)*. |
-| **5** | **`curl` & `desktop-file-utils`** | **Disarankan** | `curl` dipakai untuk unduh `install.sh` / refresh katalog HTTPS opsional; `desktop-file-utils` memperbarui daftar ikon aplikasi di menu desktop. |
+| **5** | **`curl` & `desktop-file-utils`** | **Disarankan** | `curl` dipakai untuk download `install.sh` / refresh katalog HTTPS opsional; `desktop-file-utils` memperbarui daftar icon aplikasi di menu desktop. |
 
 ### Perintah Pasang Paket Wajib per Distro:
 
@@ -33,13 +33,13 @@ Native, lightweight **Rust + GTK4/libadwaita** Linux Application Store & Package
 
 # 📦 TUTORIAL PASANG & CARA PAKAI
 
-Unduh file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji13/banyux-app-hub/releases/latest)**:
+Download file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji13/banyux-app-hub/releases/latest)**:
 - **`banyux-app-hub_0.1.0_amd64.deb`** -> BANYUX OS / Ubuntu 24.04 / Debian / Linux Mint
 - **`install.sh`** atau **`banyux-app-hub-linux-amd64.tar.gz`** -> Arch Linux / Fedora / semua distro `x86_64`
 
 ### 1. Cara Pasang
 
-- **Cara A: Pakai File `.deb` (BANYUX OS / Ubuntu 24.04 / Debian / Mint — Direkomendasikan)**
+- **Cara A: Pakai File `.deb` (BANYUX OS / Ubuntu 24.04 / Debian / Mint, Direkomendasikan)**
   ```bash
   sudo apt update
   sudo apt install -y ./banyux-app-hub_0.1.0_amd64.deb
@@ -61,7 +61,7 @@ Unduh file rilis dari halaman **[GitHub Releases](https://github.com/muktiaji13/
   ./install.sh --user        # Pasang ke ~/.local
   ```
 
-- **Cara D: Pasang Langsung dari Folder Source / Hasil Build Lokal**
+- **Cara D: Pasang Langsung dari Folder Source / Hasil Build Local**
   ```bash
   CARGO_BUILD_JOBS=1 bash scripts/build-release-assets.sh
   sudo bash scripts/install.sh

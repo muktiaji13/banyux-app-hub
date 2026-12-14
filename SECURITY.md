@@ -1,4 +1,4 @@
-# Security Policy — BANYUX App Hub (`org.banyux.AppHub`)
+# Security Policy: BANYUX App Hub (`org.banyux.AppHub`)
 
 ## Core Security Invariants
 

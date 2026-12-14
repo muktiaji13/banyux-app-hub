@@ -1,4 +1,4 @@
-# BANYUX App Hub — Stage 0 Architecture, Hybrid Catalog & Security Specification
+# BANYUX App Hub: Stage 0 Architecture, Hybrid Catalog & Security Specification
 
 - **Project Name:** BANYUX App Hub
 - **Application ID:** `org.banyux.AppHub`
@@ -20,11 +20,11 @@
 ### 1.1 Sizing & Intent
 This work is sized as a **full standalone application project** (`banyux-app-hub`).
 
-**Why it exists:** Linux package installation on entry-level and mainstream desktops is fragmented across CLI commands (`apt`, `flatpak`, `pacman`), raw library-cluttered package lists (`60,000+` Debian packages), and heavyweight software centers (`gnome-software` + `packagekitd` consuming `250–450 MiB` of background RAM). **BANYUX App Hub** provides a modern, curated, transparent, low-memory native Linux application store frontend that owns the **user experience and editorial catalog** while keeping the OS package managers as the **single source of truth** for package availability, versions, dependencies, integrity verification, and installation state—requiring **zero private servers**, **zero mandatory cloud accounts**, and **zero permanent background daemons**.
+**Why it exists:** Linux package installation on entry-level and mainstream desktops is fragmented across CLI commands (`apt`, `flatpak`, `pacman`), raw library-cluttered package lists (`60,000+` Debian packages), and heavyweight software centers (`gnome-software` + `packagekitd` consuming `250-450 MiB` of background RAM). **BANYUX App Hub** provides a modern, curated, transparent, low-memory native Linux application store frontend that owns the **user experience and editorial catalog** while keeping the OS package managers as the **single source of truth** for package availability, versions, dependencies, integrity verification, and installation state, requiring **zero private servers**, **zero mandatory cloud accounts**, and **zero permanent background daemons**.
 
 ### 1.2 Goals
-1. **Curated + Dynamic Hybrid Discovery:** Ship a schema-validated local curated BANYUX catalog (`catalog/apps.json`) merged seamlessly with live local package manager metadata (`APT`, `Flatpak`, and `Pacman`), distinguishing desktop applications from CLI tools, libraries, fonts, drivers, and runtimes.
-2. **Transparent Multi-Source Selection:** Clearly show every available source for an application (e.g., `APT` vs `Flatpak`, or `Pacman` vs `Flatpak`) with real package ID, version, repository/remote name, and install state—defaulting to official OS native packages first (except Ubuntu transitional Snap-wrapper dummy `.deb` packages) and trusted Flatpak remotes second.
+1. **Curated + Dynamic Hybrid Discovery:** Ship a schema-validated local curated BANYUX catalog (`catalog/apps.json`) merged directly with live local package manager metadata (`APT`, `Flatpak`, and `Pacman`), distinguishing desktop applications from CLI tools, libraries, fonts, drivers, and runtimes.
+2. **Transparent Multi-Source Selection:** Clearly show every available source for an application (e.g., `APT` vs `Flatpak`, or `Pacman` vs `Flatpak`) with real package ID, version, repository/remote name, and install state. It defaults to official OS native packages first (except Ubuntu transitional Snap-wrapper dummy `.deb` packages) and trusted Flatpak remotes second.
 3. **Zero-Daemon Privileged Security:** Run the entire GTK4/libadwaita UI strictly as an unprivileged desktop user (`geteuid() != 0`), performing privileged `APT` and `Pacman` mutations through a tiny, stateless, shell-free Rust Polkit helper (`/usr/libexec/banyux-apphub-helper`) and `Flatpak` transactions through Flatpak's native CLI/Polkit mechanism.
 4. **Responsive, Honest Operation Queue:** Run all package queries and mutations off the GTK main thread via a serialized `OperationManager` that reports real progress percentages only when emitted by the backend (`APT::Status-Fd`, Flatpak OSTree progress, Pacman progress) and indeterminate progress otherwise, with safe phase-gated cancellation.
 5. **Offline-First Resilience:** Launch cleanly with zero network connectivity using the bundled catalog and local disk caches (`~/.cache/banyux-app-hub/`), clearly marking unverified/offline repository states instead of pretending offline catalog entries are installable.
@@ -54,9 +54,9 @@ Audited empirically on the development workstation (`2026-12-08`):
 
 | Layer | Audited Development Host (Arch Linux) | Primary Production Target (BANYUX OS / Ubuntu 24.04 LTS) |
 |---|---|---|
-| **Hardware Baseline** | Intel Celeron N4020 (2C/2T), `7.57 GiB` RAM, **`0 B` swap** (`CARGO_BUILD_JOBS=1` required during builds) | Entry-level `x86_64` (`4–8 GiB` RAM) & mainstream desktops |
+| **Hardware Baseline** | Intel Celeron N4020 (2C/2T), `7.57 GiB` RAM, **`0 B` swap** (`CARGO_BUILD_JOBS=1` required during builds) | Entry-level `x86_64` (`4-8 GiB` RAM) & mainstream desktops |
 | **Rust Toolchain** | `rustc 1.99.1`, `cargo 1.99.1`, `clippy 0.1.99`, `rustfmt 1.10.0` | `rustc >= 1.78` |
-| **GTK4 / libadwaita** | `gtk4 4.24.2`, `libadwaita-1 1.10.0`, `glib-2.0 2.90.2` | `libgtk-4-1 (>= 4.14)`, `libadwaita-1-0 (>= 1.5.0)` — **C API features capped strictly at `gtk4 v4_10` and `libadwaita v1_5`** |
+| **GTK4 / libadwaita** | `gtk4 4.24.2`, `libadwaita-1 1.10.0`, `glib-2.0 2.90.2` | `libgtk-4-1 (>= 4.14)`, `libadwaita-1-0 (>= 1.5.0)` (**C API features capped strictly at `gtk4 v4_10` and `libadwaita v1_5`**) |
 | **Available Backends** | `flatpak 1.18.6` (`flathub` user+system, `/var/lib/flatpak/appstream/.../appstream.xml.gz`), `pacman` (`/var/lib/pacman/sync/*.db` gzip tarballs + `/var/lib/pacman/local/`) | `apt-get` / `apt-cache` / `dpkg-query` (`/var/lib/apt/lists/*_Packages*`, `/var/lib/dpkg/status`), `flatpak` |
 | **Privilege Layer** | `/usr/bin/pkexec`, `/usr/lib/polkit-1/polkitd` (`pkcon` / PackageKit absent) | `/usr/bin/pkexec`, `polkitd` (`policykit-1` / `polkitd`) |
 | **Headless UI Testing** | `xvfb-run` (`-s "-noreset ..."`), `dbus-run-session` | Ubuntu 24.04 CI (`xvfb-run -a -s "-noreset -screen 0 1280x800x24"`) |
@@ -70,15 +70,15 @@ On Ubuntu 24.04 LTS, certain canonical desktop package names in APT (`firefox`, 
 
 ## 3. Architectural Approaches Evaluated & User Decision
 
-### Approach A (Rejected) — Flatpak-Only Store
+### Approach A (Rejected): Flatpak-Only Store
 - **Summary:** Support only `FlatpakBackend` via Flathub without native OS package managers or a Polkit helper.
-- **Trade-offs:** Simplest codebase and identical cross-distro behavior, **but** cannot install or update lightweight native OS utilities, CLI tools, fonts, drivers, or `banyux-*` packages, and incurs `600 MB–1 GB` initial Flatpak runtime downloads on storage-constrained laptops.
+- **Trade-offs:** Simplest codebase and identical cross-distro behavior, **but** cannot install or update lightweight native OS utilities, CLI tools, fonts, drivers, or `banyux-*` packages, and incurs `600 MB-1 GB` initial Flatpak runtime downloads on storage-constrained laptops.
 
-### Approach B (Selected by User) — Hybrid `Flatpak` + Auto-Detected `APT` (Ubuntu/BANYUX OS) + Official `Pacman` (Arch Linux) via Stateless Polkit Helper
+### Approach B (Selected by User): Hybrid `Flatpak` + Auto-Detected `APT` (Ubuntu/BANYUX OS) + Official `Pacman` (Arch Linux) via Stateless Polkit Helper
 - **Summary:** Combine `FlatpakBackend` across all Linux hosts with automatic runtime detection of the host's official native package manager: `AptBackend` on Debian/Ubuntu/BANYUX OS and `PacmanBackend` (official GPG-signed sync repositories only) on Arch Linux. All privileged native package mutations run through a single, tiny, stateless, shell-free Rust helper (`/usr/libexec/banyux-apphub-helper`) authorized via PolicyKit (`org.banyux.AppHub.policy`).
 - **Why chosen:** Delivers a genuine, full-featured OS application store on **BANYUX OS (`APT + Flatpak`)** while also functioning 100% live with real installs/removals/updates on the **Arch Linux development host (`Pacman + Flatpak`)** today, with `0 MB` idle daemon overhead and 100% GPG-verified binary package integrity.
 
-### Approach C (Deferred) — Approach B + Opt-In Terminal-Assisted `yay` / AUR Module
+### Approach C (Deferred): Approach B + Opt-In Terminal-Assisted `yay` / AUR Module
 - **Summary:** Adds an optional `AurBackend` on Arch Linux that searches AUR metadata and spawns an unprivileged terminal window running `yay -S -- <pkg>` (because `makepkg` forbids running as `root` under `pkexec` and requires manual `PKGBUILD` review).
 - **Why deferred:** Keeps v0.1 security boundaries uniform (100% GPG-verified repository binaries inside the in-app `OperationManager` queue) while `PackageBackend` remains clean enough to plug in an external/terminal backend later if desired.
 
@@ -116,11 +116,11 @@ flowchart LR
 
 ### 4.1 Cargo Workspace & Justified Dependencies
 Single Cargo workspace with two binary targets (`banyux-app-hub` and `banyux-apphub-helper`) plus library module tree `banyux_app_hub`:
-- **`gtk4` (`0.9`, `features = ["v4_10"]`)** & **`libadwaita` (`0.7`, `features = ["v1_5"]`)** — *GUI binary only*; native Linux UI widgets, `AdwApplication`, `AdwToastOverlay`, `AdwStatusPage`, `AdwPreferencesGroup`, and responsive layout. (`banyux-apphub-helper` does **not** link GTK4/libadwaita so the privileged binary has a minimal attack surface and tiny footprint!)
-- **`serde` (`1.0`, `derive`)**, **`serde_json` (`1.0`)**, **`toml` (`0.8`)** — strict schema parsing for `catalog/apps.json`, helper JSONL progress IPC, cache files, and `settings.toml`.
-- **`flate2` (`1.0`)**, **`tar` (`0.4`)**, **`quick-xml` (`0.37` or latest cached-compatible)** — streaming zero-DOM decompression and parsing of Flatpak `appstream.xml.gz`, APT `Packages.gz` / DEP-11 AppStream XML, and Pacman `core.db`/`extra.db` `.tar.gz` sync databases in `< 15 MiB` working RAM.
-- **`sha2` (`0.10`)** — SHA-256 verification for optional static catalog updates and screenshot cache keys.
-- **`libc` (`0.2`)** — `geteuid()`, `O_NOFOLLOW` symlink-safe config/cache file operations, and process group/signal management (`kill`).
+- **`gtk4` (`0.9`, `features = ["v4_10"]`)** & **`libadwaita` (`0.7`, `features = ["v1_5"]`)** (*GUI binary only*): native Linux UI widgets, `AdwApplication`, `AdwToastOverlay`, `AdwStatusPage`, `AdwPreferencesGroup`, and responsive layout. (`banyux-apphub-helper` does **not** link GTK4/libadwaita so the privileged binary has a minimal attack surface and tiny footprint!)
+- **`serde` (`1.0`, `derive`)**, **`serde_json` (`1.0`)**, **`toml` (`0.8`)**: strict schema parsing for `catalog/apps.json`, helper JSONL progress IPC, cache files, and `settings.toml`.
+- **`flate2` (`1.0`)**, **`tar` (`0.4`)**, **`quick-xml` (`0.37` or latest cached-compatible)**: streaming zero-DOM decompression and parsing of Flatpak `appstream.xml.gz`, APT `Packages.gz` / DEP-11 AppStream XML, and Pacman `core.db`/`extra.db` `.tar.gz` sync databases in `< 15 MiB` working RAM.
+- **`sha2` (`0.10`)**: SHA-256 verification for optional static catalog updates and screenshot cache keys.
+- **`libc` (`0.2`)**: `geteuid()`, `O_NOFOLLOW` symlink-safe config/cache file operations, and process group/signal management (`kill`).
 
 *(Builder Call: Instead of pulling in `tokio` + `reqwest` + `openssl` (`120+` extra crates), background operations run on dedicated `std::thread` workers communicating with GTK via `std::sync::mpsc` / `glib::MainContext::channel` or `glib::idle_add_local`, and optional HTTPS fetches for user-configured public catalog JSON or lazy App Details screenshots invoke `/usr/bin/curl` with strict `argv` (`--proto =https --tlsv1.2 -fsSL --max-filesize ... --connect-timeout 5 --max-time 15 -- <validated_https_url>`) only when online and explicitly needed.)*
 
@@ -187,7 +187,7 @@ Compiled-in fallback (`include_str!("../catalog/apps.json")`) AND installed to `
 
 ### 5.3 Optional Public Static Catalog Update
 - **Default:** Disabled (`custom_catalog_url = ""` in `~/.config/banyux-app-hub/settings.toml`). Zero network requests on startup.
-- **When User Configures an HTTPS Static JSON URL:** Manual *"Refresh Catalog"* button fetches the JSON (`<= 2 MiB`, `https://` only), runs the full `validate_catalog()` check, writes atomically to `~/.cache/banyux-app-hub/remote_catalog_v1.json`, and falls back seamlessly to the bundled catalog with a non-blocking warning toast if validation or network fails. Catalog JSON **cannot** specify executable URLs, shell scripts, or custom repository URLs to auto-add.
+- **When User Configures an HTTPS Static JSON URL:** Manual *"Refresh Catalog"* button fetches the JSON (`<= 2 MiB`, `https://` only), runs the full `validate_catalog()` check, writes atomically to `~/.cache/banyux-app-hub/remote_catalog_v1.json`, and falls back cleanly to the bundled catalog with a non-blocking warning toast if validation or network fails. Catalog JSON **cannot** specify executable URLs, shell scripts, or custom repository URLs to auto-add.
 
 ---
 
@@ -324,7 +324,7 @@ pub trait PackageBackend: Send + Sync {
    - Curated `CatalogApp` entries define canonical `AppEntry` records and bind their listed `sources` (`apt`, `flatpak`, `pacman`) to live `BackendIndex` records.
    - Unmapped `DesktopApp` entries from `Flatpak` (AppStream ID) and `APT`/`Pacman` (matched by normalized `.desktop` AppStream ID or package name) are merged so e.g. `org.gimp.GIMP` (Flatpak) and `gimp` (APT/Pacman) appear as **one unified application card** with a multi-source badge (`APT · Flatpak` or `Pacman · Flatpak`), while keeping each source selectable in App Details!
 2. **Default Source Priority:**
-   1. Official native OS repository (`APT` on BANYUX/Ubuntu, `Pacman` on Arch) — **unless** the APT package is flagged `UbuntuSnapTransition`, in which case a verified `Flatpak` source takes priority.
+   1. Official native OS repository (`APT` on BANYUX/Ubuntu, `Pacman` on Arch), **unless** the APT package is flagged `UbuntuSnapTransition`, in which case a verified `Flatpak` source takes priority.
    2. Configured trusted Flatpak remote (`flathub`).
    3. Other configured remotes or transitional wrappers (never auto-selected silently).
    *(Users can flip preferred default between `Official OS Package First` and `Flatpak First` in Settings.)*
@@ -346,7 +346,7 @@ pub trait PackageBackend: Send + Sync {
 ┌──────────────────────────────────────────────────────────────────────────────────┐
 │ ● ● ●   BANYUX App Hub                        [ 🔍 Search apps & packages... ] ⟳ │
 ├────────────────────┬─────────────────────────────────────────────────────────────┤
-│ 🏠 Home            │  [⚠ 3 Updates Available — View Updates]                     │
+│ 🏠 Home            │  [⚠ 3 Updates Available - View Updates]                     │
 │ 🔍 Search          │                                                             │
 │ 🗂 Categories      │  FEATURED FOR BANYUX OS                                     │
 │ 📦 Installed (42)  │  ┌──────────────────────┐ ┌──────────────────────┐          │

@@ -1,4 +1,4 @@
-# BANYUX App Hub — System Architecture
+# BANYUX App Hub: System Architecture
 
 ## Overview
 

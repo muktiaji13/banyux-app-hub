@@ -1,4 +1,4 @@
-# BANYUX App Hub v0.1.0 — End-User Installation Guide
+# BANYUX App Hub v0.1.0: End-User Installation Guide
 
 # ⚠️ REQUIREMENTS (WAJIB ADA SEBELUM PASANG!)
 
@@ -30,14 +30,14 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ## 2. Cara Pasang
 
-### Cara A — BANYUX OS / Ubuntu 24.04 LTS / Debian 13+ (`.deb`)
+### Cara A: BANYUX OS / Ubuntu 24.04 LTS / Debian 13+ (`.deb`)
 
 ```bash
 sudo apt update
 sudo apt install -y ./banyux-app-hub_0.1.0_amd64.deb
 ```
 
-### Cara B — Script `install.sh` Otomatis (Arch Linux / Ubuntu / Fedora)
+### Cara B: Script `install.sh` Otomatis (Arch Linux / Ubuntu / Fedora)
 
 ```bash
 curl -fsSLO https://github.com/muktiaji13/banyux-app-hub/releases/latest/download/install.sh
@@ -45,7 +45,7 @@ chmod +x install.sh
 sudo ./install.sh
 ```
 
-### Cara C — Bundle Portable `.tar.gz`
+### Cara C: Bundle Portable `.tar.gz`
 
 ```bash
 tar -xzf banyux-app-hub-linux-amd64.tar.gz

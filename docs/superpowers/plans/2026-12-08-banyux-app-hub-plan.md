@@ -33,17 +33,17 @@
 ## Planned Repository File Map (`/home/mukti/Projects/SO/banyux-app-hub`)
 
 - `Cargo.toml`, `LICENSE`, `README.md`, `SECURITY.md`, `.gitignore`
-- `catalog/apps.json` — 24 real, verified open-source Linux applications spanning all 14 canonical categories
-- `resources/style.css` — BANYUX Stitch dark-slate (`#0B1220` / `#111827` / `#38BDF8`) & `.light-theme` GTK4/libadwaita stylesheet
-- `src/lib.rs`, `src/error.rs` — centralized `AppHubError` and shared library exports
-- `src/main.rs`, `src/app.rs` — non-root GTK4 + `libadwaita` entry point & CLI modes (`--version`, `--doctor`, `--status-json`, `--open-page`)
-- `src/bin/banyux-apphub-helper.rs` — stateless PolicyKit root helper (zero GTK linkage)
-- `src/security/{mod.rs, validation.rs, authorization.rs}` — strict ID/URL validators, non-root guard, Polkit command builder
-- `src/config/{mod.rs, fs_safe.rs, settings.rs}` — `O_NOFOLLOW` atomic XDG config & corruption-tolerant settings store
-- `src/catalog/{mod.rs, schema.rs, validation.rs, loader.rs, cache.rs}` — curated catalog schema, 14 categories, validator, optional static HTTPS refresh, and versioned JSON disk cache
-- `src/package/{mod.rs, model.rs, backend.rs, apt.rs, flatpak.rs, pacman.rs, operation.rs, manager.rs}` — `PackageBackend` trait, 3 backend implementations, and serialized `OperationManager`
-- `src/search/{mod.rs, merger.rs, ranking.rs, engine.rs}` — hybrid deduplicating merger, source priority selector, and 7-tier in-memory search engine
-- `src/ui/{mod.rs, widgets.rs, home.rs, search.rs, categories.rs, app_details.rs, installed.rs, updates.rs, queue.rs, settings.rs}` — 8 native GTK4/libadwaita store views
+- `catalog/apps.json`: 24 real, verified open-source Linux applications spanning all 14 canonical categories
+- `resources/style.css`: BANYUX Stitch dark-slate (`#0B1220` / `#111827` / `#38BDF8`) & `.light-theme` GTK4/libadwaita stylesheet
+- `src/lib.rs`, `src/error.rs`: centralized `AppHubError` and shared library exports
+- `src/main.rs`, `src/app.rs`: non-root GTK4 + `libadwaita` entry point & CLI modes (`--version`, `--doctor`, `--status-json`, `--open-page`)
+- `src/bin/banyux-apphub-helper.rs`: stateless PolicyKit root helper (zero GTK linkage)
+- `src/security/{mod.rs, validation.rs, authorization.rs}`: strict ID/URL validators, non-root guard, Polkit command builder
+- `src/config/{mod.rs, fs_safe.rs, settings.rs}`: `O_NOFOLLOW` atomic XDG config & corruption-tolerant settings store
+- `src/catalog/{mod.rs, schema.rs, validation.rs, loader.rs, cache.rs}`: curated catalog schema, 14 categories, validator, optional static HTTPS refresh, and versioned JSON disk cache
+- `src/package/{mod.rs, model.rs, backend.rs, apt.rs, flatpak.rs, pacman.rs, operation.rs, manager.rs}`: `PackageBackend` trait, 3 backend implementations, and serialized `OperationManager`
+- `src/search/{mod.rs, merger.rs, ranking.rs, engine.rs}`: hybrid deduplicating merger, source priority selector, and 7-tier in-memory search engine
+- `src/ui/{mod.rs, widgets.rs, home.rs, search.rs, categories.rs, app_details.rs, installed.rs, updates.rs, queue.rs, settings.rs}`: 8 native GTK4/libadwaita store views
 - `data/org.banyux.AppHub.desktop`, `data/icons/hicolor/**`, `packaging/polkit/org.banyux.AppHub.policy`, `packaging/arch/PKGBUILD`, `packaging/debian/{control,copyright}`, `scripts/{install.sh,uninstall.sh,build-deb.sh,build-release-assets.sh}`
 - `docs/{architecture.md,catalog-schema.md,package-backends.md,security.md,installation-flow.md,offline-behavior.md,resource-budget.md,roadmap.md}`
 - `tests/stage1_..stage7_*_tests.rs`
@@ -79,9 +79,9 @@
 
 - [ ] **Step 1: Initialize `/home/mukti/Projects/SO/banyux-app-hub` on branch `feat/banyux-app-hub`, save spec + plan + GPLv3 `LICENSE`, scaffold `Cargo.toml`, and write failing tests in `tests/stage1_catalog_config_and_security_tests.rs`**
   - Test 1 (`bundled_catalog_parses_passes_strict_validation_and_covers_all_14_categories`): Calls `bundled_catalog()`, asserts `doc.schema_version == 1`, `doc.apps.len() >= 20`, every app has valid `https://` homepage and valid per-backend `package_id`s, and all 14 `CatalogCategory::ALL` variants have at least 1 real curated app.
-  - Test 2 (`rejects_option_injection_path_traversal_and_malformed_ids_in_validator_and_helper` — **Review Focus #1**): Verifies `validate_package_id` and `banyux-apphub-helper --dry-run-validate` reject `"-y"`, `"--assume-yes"`, `"-oAPT::Update::Pre-Invoke::=id"`, `"../evil.deb"`, `"/tmp/pkg.tar.zst"`, `"bad;id"`, and `"org.SingleSegment"` (for Flatpak), while accepting `"firefox"`, `"vlc"`, `"g++"`, `"libgtk-4-1"`, and `"org.mozilla.firefox"`.
-  - Test 3 (`rejects_corrupt_or_unknown_schema_catalog_and_recovers_to_bundled_catalog` — **Review Focus #3**): Writes `schema_version: 99` and truncated JSON into `remote_catalog_v1.json` and `flatpak_index_v1.json`; verifies `load_effective_catalog` falls back to `bundled_catalog()` with a warning and `VersionedCacheStore::read_entry_if_fresh` returns `None` without panicking.
-  - Test 4 (`enforces_non_root_guard_and_nofollow_symlink_protection_for_settings` — **Review Focus #5**): Verifies `ensure_not_root(0)` returns `Err(AppHubError::RootForbidden)`, symlinked `settings.toml` is rejected with `Err(AppHubError::UnsafePath(_))`, and corrupt `settings.toml` backs up to `settings.toml.bak` on next atomic save.
+  - Test 2 (`rejects_option_injection_path_traversal_and_malformed_ids_in_validator_and_helper`, **Review Focus #1**): Verifies `validate_package_id` and `banyux-apphub-helper --dry-run-validate` reject `"-y"`, `"--assume-yes"`, `"-oAPT::Update::Pre-Invoke::=id"`, `"../evil.deb"`, `"/tmp/pkg.tar.zst"`, `"bad;id"`, and `"org.SingleSegment"` (for Flatpak), while accepting `"firefox"`, `"vlc"`, `"g++"`, `"libgtk-4-1"`, and `"org.mozilla.firefox"`.
+  - Test 3 (`rejects_corrupt_or_unknown_schema_catalog_and_recovers_to_bundled_catalog`, **Review Focus #3**): Writes `schema_version: 99` and truncated JSON into `remote_catalog_v1.json` and `flatpak_index_v1.json`; verifies `load_effective_catalog` falls back to `bundled_catalog()` with a warning and `VersionedCacheStore::read_entry_if_fresh` returns `None` without panicking.
+  - Test 4 (`enforces_non_root_guard_and_nofollow_symlink_protection_for_settings`, **Review Focus #5**): Verifies `ensure_not_root(0)` returns `Err(AppHubError::RootForbidden)`, symlinked `settings.toml` is rejected with `Err(AppHubError::UnsafePath(_))`, and corrupt `settings.toml` backs up to `settings.toml.bak` on next atomic save.
 
 - [ ] **Step 2: Run `CARGO_BUILD_JOBS=1 cargo test --test stage1_catalog_config_and_security_tests` to verify RED failure**
 
@@ -111,7 +111,7 @@
   - `package::pacman::{PacmanBackend, alpm_vercmp(a: &str, b: &str) -> Ordering, parse_pacman_progress_line(line: &str) -> Option<ProgressUpdate>}` (`PacmanBackend::new_host(cache_dir: PathBuf)`, `PacmanBackend::with_sysroot(sysroot: PathBuf, cache_dir: PathBuf, runner: Arc<dyn CommandRunner>)`)
 
 - [ ] **Step 1: Write failing APT sysroot, Snap-wrapper, `APT::Status-Fd`, Pacman `.tar.gz` sync/local, and live Arch host read-only tests in `tests/stage2_apt_and_pacman_backend_tests.rs`**
-  - Test 1 (`apt_sysroot_indexes_packages_detects_installed_updates_classifies_desktop_vs_libs_and_flags_ubuntu_snap_wrappers` — **Review Focus #2**): Builds a realistic Ubuntu 24.04 temporary sysroot (`var/lib/dpkg/status`, `var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_noble_main_binary-amd64_Packages.gz`, `usr/share/applications/vlc.desktop`) containing `vlc` (`3.0.20-1` installed, `3.0.21-1` available), `libgtk-4-1` (`Section: libs`), `firefox` (`1:1snap1-0ubuntu5`, `Pre-Depends: snapd (>= 2.54)`, `"Transitional package - firefox -> firefox snap"`), and `htop` (`Section: utils`, no `.desktop`); asserts `vlc` is `PackageKind::DesktopApp` with 1 update, `libgtk-4-1` is `PackageKind::Library`, `firefox` has `OriginNote::UbuntuSnapTransition`, and `AptBackend::new_host` reports `is_available() == false` on this Arch Linux host.
+  - Test 1 (`apt_sysroot_indexes_packages_detects_installed_updates_classifies_desktop_vs_libs_and_flags_ubuntu_snap_wrappers`, **Review Focus #2**): Builds a realistic Ubuntu 24.04 temporary sysroot (`var/lib/dpkg/status`, `var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_noble_main_binary-amd64_Packages.gz`, `usr/share/applications/vlc.desktop`) containing `vlc` (`3.0.20-1` installed, `3.0.21-1` available), `libgtk-4-1` (`Section: libs`), `firefox` (`1:1snap1-0ubuntu5`, `Pre-Depends: snapd (>= 2.54)`, `"Transitional package - firefox -> firefox snap"`), and `htop` (`Section: utils`, no `.desktop`); asserts `vlc` is `PackageKind::DesktopApp` with 1 update, `libgtk-4-1` is `PackageKind::Library`, `firefox` has `OriginNote::UbuntuSnapTransition`, and `AptBackend::new_host` reports `is_available() == false` on this Arch Linux host.
   - Test 2 (`apt_status_fd_parser_and_mutation_runner_emit_exact_progress_and_safe_argv`): Feeds `dlstatus:1:42.5000:Retrieving file 1 of 2` and `pmstatus:vlc:75.0000:Unpacking vlc (3.0.21-1)` into `parse_apt_status_fd_line`, asserting `Downloading (Some(42.5), can_cancel=true)` and `Installing (Some(75.0), can_cancel=false)`, and verifies mock `CommandRunner` receives exact `pkexec` + helper `argv` with zero shell invocation.
   - Test 3 (`pacman_sysroot_parses_gzip_tar_sync_dbs_local_files_updates_and_prevents_partial_upgrade_flags`): Builds a synthetic `/var/lib/pacman/{sync/extra.db, local/vlc-3.0.20-1/{desc,files}}` sysroot, verifies `.desktop` ownership classifies `DesktopApp`, verifies `alpm_vercmp("1:3.0.21-1", "3.0.20-9") == Greater`, and confirms `PacmanBackend::execute_mutation` uses `pacman -S --noconfirm --needed -- vlc` (never `-Sy`) and `pacman -R --noconfirm -- vlc` (never `-Rdd`/`-Rns`).
   - Test 4 (`live_arch_host_pacman_backend_reads_real_installed_and_sync_packages_without_root`): If `/etc/arch-release` exists, runs `PacmanBackend::new_host` read-only and asserts `is_available() == true` and `list_installed()?.len() > 50`.
@@ -120,7 +120,7 @@
 
 - [ ] **Step 3: Implement `package::{model, backend, apt, pacman}` and complete `banyux-apphub-helper` JSONL progress streaming (`APT::Status-Fd=3` pipe + `pacman` runner)**
 
-- [ ] **Step 4: Run Stage 1–2 tests, Clippy, and formatting check to verify GREEN**
+- [ ] **Step 4: Run Stage 1-2 tests, Clippy, and formatting check to verify GREEN**
 
 - [ ] **Step 5: Commit Task 2 on `feat/banyux-app-hub`**
 
@@ -139,15 +139,15 @@
   - `package::flatpak::{FlatpakBackend, FlatpakRemoteInfo, parse_appstream_xml_gzip(reader: impl BufRead, remote: &str, icons_root: Option<&Path>) -> Result<Vec<PackageRecord>, AppHubError>, parse_flatpak_progress_line(line: &str) -> Option<f32>}`
 
 - [ ] **Step 1: Write failing Flatpak streaming XML, multi-locale skip, explicit Flathub consent, and live host Flathub index tests in `tests/stage3_flatpak_backend_tests.rs`**
-  - Test 1 (`streaming_appstream_xml_gzip_extracts_desktop_apps_skips_localized_duplicates_and_resolves_local_icons` — **Review Focus #3**): Compresses a multi-component AppStream XML fixture containing `<component type="desktop-application">` (`org.blender.Blender` with 12 `xml:lang` `<description>` blocks, `<release version="5.3">`, `<screenshots>`, and local `icons/128x128/org.blender.Blender.png`) plus `<component type="runtime">` (`org.gnome.Platform`); asserts `Blender` parses with clean English description, version `"5.3"`, and `PackageKind::DesktopApp`, while `org.gnome.Platform` is `PackageKind::Runtime`.
-  - Test 2 (`missing_flathub_remote_is_never_added_silently_and_requires_explicit_configure_mutation` — **Review Focus #5**): Using a mock `CommandRunner` returning zero remotes, verifies `load_index()`, `list_installed()`, and `install("org.videolan.VLC")` **never** invoke `flatpak remote-add`, returning `AppHubError::BackendUnavailable` / `RequiresFlathubRemote` until `BackendMutation::ConfigureFlathub { user_scope: true }` is explicitly executed.
+  - Test 1 (`streaming_appstream_xml_gzip_extracts_desktop_apps_skips_localized_duplicates_and_resolves_local_icons`, **Review Focus #3**): Compresses a multi-component AppStream XML fixture containing `<component type="desktop-application">` (`org.blender.Blender` with 12 `xml:lang` `<description>` blocks, `<release version="5.3">`, `<screenshots>`, and local `icons/128x128/org.blender.Blender.png`) plus `<component type="runtime">` (`org.gnome.Platform`); asserts `Blender` parses with clean English description, version `"5.3"`, and `PackageKind::DesktopApp`, while `org.gnome.Platform` is `PackageKind::Runtime`.
+  - Test 2 (`missing_flathub_remote_is_never_added_silently_and_requires_explicit_configure_mutation`, **Review Focus #5**): Using a mock `CommandRunner` returning zero remotes, verifies `load_index()`, `list_installed()`, and `install("org.videolan.VLC")` **never** invoke `flatpak remote-add`, returning `AppHubError::BackendUnavailable` / `RequiresFlathubRemote` until `BackendMutation::ConfigureFlathub { user_scope: true }` is explicitly executed.
   - Test 3 (`live_host_flatpak_backend_indexes_real_flathub_appstream_and_hits_fast_warm_cache`): If `/var/lib/flatpak/appstream` exists on host, indexes real Flathub metadata into a temp cache dir, asserts `> 500` desktop apps discovered with `0` network calls, and verifies second `load_index()` hits `flatpak_index_v1.json` warm cache in `< 150 ms`.
 
 - [ ] **Step 2: Run `CARGO_BUILD_JOBS=1 cargo test --test stage3_flatpak_backend_tests` to verify RED failure**
 
 - [ ] **Step 3: Implement `package::flatpak::FlatpakBackend`**
 
-- [ ] **Step 4: Run Stage 1–3 tests, Clippy, and formatting check to verify GREEN**
+- [ ] **Step 4: Run Stage 1-3 tests, Clippy, and formatting check to verify GREEN**
 
 - [ ] **Step 5: Commit Task 3 on `feat/banyux-app-hub`**
 
@@ -168,15 +168,15 @@
   - `search::engine::{SearchFilter, SearchEngine}` (`new(entries: Vec<UnifiedAppEntry>)`, `search(&self, filter: &SearchFilter) -> Vec<&UnifiedAppEntry>`, `by_category(&self, cat: CatalogCategory) -> Vec<&UnifiedAppEntry>`, `featured(&self) -> Vec<&UnifiedAppEntry>`, `recommended(&self) -> Vec<&UnifiedAppEntry>`, `get_by_id(&self, app_id: &str) -> Option<&UnifiedAppEntry>`)
 
 - [ ] **Step 1: Write failing merger deduplication, Snap-wrapper priority fallback, offline catalog gating, desktop-vs-all filtering, and 7-tier ranking tests in `tests/stage4_hybrid_merger_and_search_tests.rs`**
-  - Test 1 (`merges_multi_source_apps_and_prefers_native_except_ubuntu_snap_transitional_wrappers` — **Review Focus #2**): Merges curated `VLC` (`apt:vlc` native + `flatpak:org.videolan.VLC`) and `Firefox` (`apt:firefox` with `OriginNote::UbuntuSnapTransition` + `flatpak:org.mozilla.firefox`) under `SourcePreference::OfficialNativeFirst`; asserts `VLC` defaults to `APT` while `Firefox` defaults to `Flatpak` and preserves both selectable sources.
-  - Test 2 (`offline_unbacked_catalog_sources_are_marked_unavailable_never_installable` — **Review Focus #3**): Merges `bundled_catalog()` with empty `BackendIndex`es; asserts curated apps still appear for offline browsing (`entries.len() >= 20`), `verified_metadata` holds only on curated entries, and every source has `SourceAvailability::UnavailableInRepositories` (`is_installable() == false`).
+  - Test 1 (`merges_multi_source_apps_and_prefers_native_except_ubuntu_snap_transitional_wrappers`, **Review Focus #2**): Merges curated `VLC` (`apt:vlc` native + `flatpak:org.videolan.VLC`) and `Firefox` (`apt:firefox` with `OriginNote::UbuntuSnapTransition` + `flatpak:org.mozilla.firefox`) under `SourcePreference::OfficialNativeFirst`; asserts `VLC` defaults to `APT` while `Firefox` defaults to `Flatpak` and preserves both selectable sources.
+  - Test 2 (`offline_unbacked_catalog_sources_are_marked_unavailable_never_installable`, **Review Focus #3**): Merges `bundled_catalog()` with empty `BackendIndex`es; asserts curated apps still appear for offline browsing (`entries.len() >= 20`), `verified_metadata` holds only on curated entries, and every source has `SourceAvailability::UnavailableInRepositories` (`is_installable() == false`).
   - Test 3 (`desktop_filter_hides_libraries_by_default_and_7_tier_ranking_is_deterministic`): Populates `SearchEngine` with curated apps, desktop repo apps, and `libgtk-4-1` (`PackageKind::Library`); verifies `include_all_packages: false` excludes `libgtk-4-1`, `include_all_packages: true` includes it, and searching `"firefox"` orders Exact Name > Exact App ID > Exact Package ID > Curated > Partial Name > Description > Other Repo Packages in `< 5 ms`.
 
 - [ ] **Step 2: Run `CARGO_BUILD_JOBS=1 cargo test --test stage4_hybrid_merger_and_search_tests` to verify RED failure**
 
 - [ ] **Step 3: Implement `search::{merger, ranking, engine}`**
 
-- [ ] **Step 4: Run Stage 1–4 tests, Clippy, and formatting check to verify GREEN**
+- [ ] **Step 4: Run Stage 1-4 tests, Clippy, and formatting check to verify GREEN**
 
 - [ ] **Step 5: Commit Task 4 on `feat/banyux-app-hub`**
 
@@ -197,14 +197,14 @@
 
 - [ ] **Step 1: Write failing FIFO serialization, honest determinate/indeterminate progress, phase-gated cancellation, and auth/network failure tests in `tests/stage5_operation_manager_and_queue_tests.rs`**
   - Test 1 (`executes_queued_operations_strictly_serially_and_streams_honest_progress`): Enqueues 3 mock backend installs simultaneously; asserts maximum concurrent active backend count is `1`, progress without backend `%` stays `ProgressMode::Indeterminate` (never fabricated `50%`/`75%`), and real `dlstatus` `%` emits `ProgressMode::Determinate(42.5)`.
-  - Test 2 (`cancels_pending_and_downloading_cleanly_but_blocks_cancellation_during_db_commit` — **Review Focus #4**): Enqueues Op A (paused in `Downloading`, `can_cancel = true`), Op B (`Pending`), and Op C (advances into `Installing` commit phase, `can_cancel = false`); asserts `cancel(Op B)` and `cancel(Op A)` transition to `OperationStatus::Cancelled`, whereas `cancel(Op C)` returns `Err(AppHubError::CancellationUnsafe)` and lets Op C finish `Completed`.
+  - Test 2 (`cancels_pending_and_downloading_cleanly_but_blocks_cancellation_during_db_commit`, **Review Focus #4**): Enqueues Op A (paused in `Downloading`, `can_cancel = true`), Op B (`Pending`), and Op C (advances into `Installing` commit phase, `can_cancel = false`); asserts `cancel(Op B)` and `cancel(Op A)` transition to `OperationStatus::Cancelled`, whereas `cancel(Op C)` returns `Err(AppHubError::CancellationUnsafe)` and lets Op C finish `Completed`.
   - Test 3 (`propagates_polkit_denial_and_network_errors_without_claiming_installed`): Simulates `pkexec` exit code `126` (`AuthorizationFailed`) and mirror `404` (`NetworkError`); asserts operation ends `OperationStatus::Failed` with clear user-facing message and backend `InstallState` remains `NotInstalled`.
 
 - [ ] **Step 2: Run `CARGO_BUILD_JOBS=1 cargo test --test stage5_operation_manager_and_queue_tests` to verify RED failure**
 
 - [ ] **Step 3: Implement `package::{operation, manager}`**
 
-- [ ] **Step 4: Run Stage 1–5 tests, Clippy, and formatting check to verify GREEN**
+- [ ] **Step 4: Run Stage 1-5 tests, Clippy, and formatting check to verify GREEN**
 
 - [ ] **Step 5: Commit Task 5 on `feat/banyux-app-hub`**
 
@@ -267,7 +267,7 @@
 
 - [ ] **Step 3: Implement icons, `.desktop`, Polkit `.policy`, `PKGBUILD`, Debian packaging & release scripts, and complete honest documentation (recording real Stage 6 Celeron N4020 measurements in `docs/resource-budget.md`)**
 
-- [ ] **Step 4: Build path-remapped release binaries and run the complete Stage 1–7 test suite, Clippy, and formatting checks**
+- [ ] **Step 4: Build path-remapped release binaries and run the complete Stage 1-7 test suite, Clippy, and formatting checks**
   - Run: `CARGO_BUILD_JOBS=1 cargo test --locked && GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none NO_AT_BRIDGE=1 CARGO_BUILD_JOBS=1 dbus-run-session -- xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo test --locked --test stage6_gtk_ui_lifecycle_tests && CARGO_BUILD_JOBS=1 cargo clippy --all-targets -- -D warnings && cargo fmt --all -- --check`
   - Expected: 100% tests passing, `0` warnings, clean `.deb` + `.tar.gz` + `PKGBUILD` verified.
 
